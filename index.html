@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v7.0';
+const VERSION='v7.1';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -2074,7 +2074,9 @@ function drawHUD(){
       g.fillStyle='rgba(0,0,0,0.6)';g.fillRect(0,0,W,H);
       // v2.1：号外の新聞（本物のスポーツ紙風）
       const bot=drawNewspaper();
-      if(overT>1.8&&Math.sin(time*5)>-0.3)txt('クリック / タップで'+TEAMS[team].name+'戦からリトライ',W/2,Math.min(H-16*s,bot+20*s),Math.max(16,22*s),'#fff');
+      if(PH){g.fillStyle='rgba(0,0,0,0.78)';g.fillRect(0,H-40,W,40);   /* v7.1：スマホは下の帯に案内（拡大した号外の上に重ねる） */
+        if(overT>1.8)txt((newsMax>0?'↕ スワイプで記事を読む　／　':'')+'タップで'+TEAMS[team].name+'戦からリトライ',W/2,H-20,Math.min(20,W/34),Math.sin(time*5)>-0.3?'#fff':'#bbb');}
+      else if(overT>1.8&&Math.sin(time*5)>-0.3)txt('クリック / タップで'+TEAMS[team].name+'戦からリトライ',W/2,Math.min(H-16*s,bot+20*s),Math.max(16,22*s),'#fff');
     }
     g.globalAlpha=1;
   }
@@ -2083,6 +2085,7 @@ function drawHUD(){
 // ---------- v2.1 号外 → v4.9 スポーツ紙らしく（v5.0 青が基調）：カラー写真、黄色の袋文字の大見出し、爆発マークのあおり、GGK激白、スコアボード、黄色の広告帯 ----------
 const MINCHO='"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP","MS PMincho",serif';
 const N_INK='#1b1a18',N_RED='#c8161d';
+let newsPan=0,newsMax=0,newsAuto=true;   /* v7.1：スマホの号外スクロール */
 let newsPhoto=null,paperTex=null,lastQuote='',newsArticle='';
 function kanjiNum(n){n=Math.floor(n);if(n===0)return'〇';const D='〇一二三四五六七八九';
   const four=v=>{let s='';const th=Math.floor(v/1000),h=Math.floor(v/100)%10,t=Math.floor(v/10)%10,o=v%10;
@@ -2156,7 +2159,12 @@ function fitTxt(str,x,y,maxW,size,weight,font,col,align){
 function drawNewspaper(){
   if(!paperTex)buildPaperTex();
   const t=overT-1.1,e=clamp(t/0.55,0,1),ee=1-Math.pow(1-e,3);
-  const u=Math.min(W*0.97/800,H*0.88/520),cy=H/2-H*0.035;
+  let u=Math.min(W*0.97/800,H*0.88/520),cy=H/2-H*0.035;
+  if(PH){   /* v7.1：スマホ横は号外を画面の幅いっぱいに拡大（字が読める大きさ）。はみ出す分は自動で上から下へ流れ、指で上下にスワイプして読める */
+    u=W*0.98/800;const ph=520*u,view=H-44,mx=Math.max(0,ph+12-view);newsMax=mx;
+    if(t<0.1){newsPan=0;newsAuto=true;}
+    if(newsAuto)newsPan=mx*clamp((t-2.2)/7,0,1);newsPan=clamp(newsPan,0,mx);
+    cy=6+ph/2-newsPan;}
   g.save();g.translate(W/2,cy);g.rotate(-0.016+(1-ee)*Math.PI*3);const sc=(0.12+0.88*ee)*u;g.scale(sc,sc);g.translate(-400,-260);
   // 紙（スポーツ紙の明るい新聞紙）
   g.fillStyle='rgba(0,0,0,0.45)';g.fillRect(7,10,800,520);
@@ -3028,21 +3036,24 @@ function stageKey(e){const cols=W>=900?4:3;
   if(e.code==='ArrowRight')stageSel++;else if(e.code==='ArrowLeft')stageSel--;else if(e.code==='ArrowDown')stageSel+=cols;else if(e.code==='ArrowUp')stageSel-=cols;
   else if(e.code==='Space'||e.code==='Enter'){e.preventDefault();stageStart(stageSel);return;}
   stageSel=clamp(stageSel,0,unlocked);}
-function checkHold(){if(startHold&&!devMenu&&performance.now()-startHold.t>=DEV_HOLD)openDev();}
+function checkHold(){if(startHold&&!startHold.drag&&!devMenu&&performance.now()-startHold.t>=DEV_HOLD)openDev();}
 cv.addEventListener('pointerup',e=>{
   if(!startHold||devMenu){startHold=null;return;}
-  const held=performance.now()-startHold.t;startHold=null;
+  const held=performance.now()-startHold.t,dragged=startHold.drag;startHold=null;if(dragged)return;   /* v7.1：号外をスワイプした時はリトライしない */
   if(held<DEV_HOLD&&state==='title'){goLandscape();start();}
   else if(held<DEV_HOLD&&state==='over'&&overT>1.8){goLandscape();retry();}
 });
 cv.addEventListener('pointercancel',()=>{startHold=null;});
 let devMX=-1,devMY=-1;
-cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();devMX=e.clientX-r.left;devMY=e.clientY-r.top;if(devMenu)return;setPtr(e);});
+cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();devMX=e.clientX-r.left;devMY=e.clientY-r.top;if(devMenu)return;
+  if(startHold&&state==='over'&&PH&&startHold.y!==undefined){const dy=e.clientY-startHold.ly;startHold.ly=e.clientY;   /* v7.1：号外を指で上下に動かす */
+    if(startHold.drag||Math.abs(e.clientY-startHold.y)>10){startHold.drag=true;newsAuto=false;newsPan=clamp(newsPan-dy,0,newsMax);}return;}
+  setPtr(e);});
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault();if(PORTRAIT.matches)return;initAudio();
   if(devMenu){const r=cv.getBoundingClientRect();hitDev(e.clientX-r.left,e.clientY-r.top);return;}
   if(state==='title'||(state==='over'&&overT>1.8)){setPtr(e);if(e.shiftKey){openDev();return;}
-    {const r=cv.getBoundingClientRect(),b=stageBtn();if(b&&inR(b,e.clientX-r.left,e.clientY-r.top)){openStage();return;}}startHold={t:performance.now()};return;}   // 離した時に開始／長押しで開発者モード
+    {const r=cv.getBoundingClientRect(),b=stageBtn();if(b&&inR(b,e.clientX-r.left,e.clientY-r.top)){openStage();return;}}startHold={t:performance.now(),y:e.clientY,ly:e.clientY};return;}   // 離した時に開始／長押しで開発者モード
   if(state==='over')return;
   if(state==='play'&&GCUT){gcutNext();return;}   /* v6.1：カットイン中のクリック／タップは「次へ」（ダイブしない） */
   if(state==='play'&&gaugePress())return;   /* v4.1：ボールを持っている＝クリック／タップはどこでも返球（ダイブしない） */
