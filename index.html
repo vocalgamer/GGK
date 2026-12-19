@@ -48,7 +48,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v6.1';
+const VERSION='v6.4';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -320,7 +320,7 @@ for(const k in THINGS){const t=THINGS[k];TYPE_COL[k]=t.col;TYPE_JP[k]=t.jp;CALLO
 let state='title',balls=[],parts=[],texts=[],shooters=[],koStands=[];
 let saves=0,score=0,best=+(localStorage.getItem('ggk_best')||0),newBest=false;
 let team=0,teamsBeaten=0,bossOut=false,teamBanner=0,bossBanner=0,time=0,spawnT=0,hitStop=0,shake=0,slow=1,overT=0,flash=0,lastKmh=0,netB={x:0,y:1,a:0};
-let heat=0,awake=0,awakeFx=0,drumT=0,diveCombo=0,whiffs=0,kos=0,faces=0,butts=0,bestTech='',bestTechKmh=0,lastGoalType='normal';
+let heat=0,awake=0,awakeFx=0,drumT=0,diveCombo=0,whiffs=0,kos=0,faces=0,butts=0,bestTech='',bestTechKmh=0,lastGoalType='normal',lastGoalThing=null;
 let varUsed=false,varT=0,varBall=null,headline='',ticker={txt:'',t:0},evT=18,ev=null,lastEv='',GX=0,windAx=0,pkNext=false,tarai=null,taraiT=9,pigeons=[];
 // v0.9 追加状態
 let ink=0,afroT=0,sootT=0,creamT=0,catT=0,noseT=0,baldT=0,motekiT=0,hearts=0,slowT=0,sneezeT=22,sneezeFx=0,peels=[],chicks=[],splats=[],fw=[],mission=null,cutin=null,postFace=null,
@@ -753,26 +753,31 @@ function aim(b,x,y0,z,tx,ty,tz,spd,kind,off){
 /* v6.0：ボスはときどき「チームの特色を活かした物」を蹴ってくる（寿司職人FCはザコもたまに寿司）。
    見た目と名前だけが変わり、速さ・当たり判定・予想サークル・キャッチ／返球はふつうのボールと同じ（理不尽にしない） */
 const BOSS_THING=[
-  {e:'🍺',jp:'缶ビール',line:'源さん、それ飲みかけ！？'},
-  {e:'🧸',jp:'クマのぬいぐるみ',line:'ぬいぐるみを蹴るな！ 園児が泣くぞ！'},
-  {e:'🍉',jp:'スイカ',line:'売り物を蹴るな、会長！'},
-  {e:'🎃',jp:'かぼちゃ',line:'収穫物を蹴るな！'},
-  {e:'🍙',jp:'塩むすび',line:'おにぎりは食べ物だろ！'},
-  {e:'⚙️',jp:'歯車',line:'溶接科、何作ってんだ！'},
-  {e:'🍣',jp:'特上トロ',line:'寿司を蹴るなァ！'},
-  {e:'📚',jp:'教科書',line:'教科書を蹴るな、教育委員長！'},
-  {e:'🎳',jp:'ボウリングのピン',line:'ピンの方を蹴るのかよ！'},
-  {e:'🎤',jp:'マイク',line:'マイクはファンサじゃない！'},
-  {e:'💣',jp:'煙玉',line:'煙玉!? 忍べよ！'},
-  {e:'🦴',jp:'骨',line:'それ自分の骨じゃないよな！？'},
-  {e:'🍳',jp:'フライパン',line:'母ちゃん、晩ごはんは！？'},
-  {e:'🎁',jp:'プレゼント（中身は石炭）',line:'プレゼントを蹴るサンタがいるか！'},
-  {e:'🐟',jp:'魚',line:'おやつを蹴るな！'},
-  {e:'🪐',jp:'惑星',line:'それ惑星！！'},
-  {e:'🔮',jp:'水晶玉',line:'割れたら弁償だぞ！'},
-  {e:'🧤',jp:'未来のグローブ',line:'未来の俺のグローブ蹴るな！'},
-  {e:'🏆',jp:'GGKのトロフィー',line:'俺のトロフィー返せ！'}];
-const SUSHI_ZAKO={e:'🍣',jp:'お寿司',line:'へいお待ち、じゃねえ！'};
+  {e:'🍺',jp:'缶ビール',line:'源さん、それ飲みかけ！？',ex:['源さんの飲みかけだと思ったら、手が出なかった','泡がまぶしくて前が見えなかった','未成年なので、ビールには触れられないんだ','あれは一番搾りの勢いだった']},
+  {e:'🧸',jp:'クマのぬいぐるみ',line:'ぬいぐるみを蹴るな！ 園児が泣くぞ！',ex:['クマと目が合った。かわいすぎて無理だった','ぬいぐるみを弾いたら園児が泣く。だから通した','あいつ、ゴールに入るとき笑ってた','モフモフに負けた']},
+  {e:'🍉',jp:'スイカ',line:'売り物を蹴るな、会長！',ex:['スイカを割ったら弁償だと思った','夏の思い出がよぎった','タネが目に入った','まだ冷えてなかったから、止めるのをためらった']},
+  {e:'🎃',jp:'かぼちゃ',line:'収穫物を蹴るな！',ex:['かぼちゃは煮物にしたかった','重すぎて、腕がハロウィンになった','かぼちゃの馬車だと思って道を開けた']},
+  {e:'🍙',jp:'塩むすび',line:'おにぎりは食べ物だろ！',ex:['米粒が手について、すべった','農家の人の顔が浮かんだ','食べ物は弾けない。それが俺のルールだ','具が入ってないと思ったら、梅干しだった']},
+  {e:'⚙️',jp:'歯車',line:'溶接科、何作ってんだ！',ex:['歯車がかみ合わなかった。俺と、あいつの','回転が速すぎて、指がもっていかれそうだった','油でぬるぬるだった']},
+  {e:'🍣',jp:'特上トロ',line:'寿司を蹴るなァ！',ex:['トロだぞ？ 素手で触れるわけないだろ','大将の「へいお待ち」に、つい待ってしまった','とろけて、手からすべり落ちた','特上は俺の給料じゃ止められない']},
+  {e:'📚',jp:'教科書',line:'教科書を蹴るな、教育委員長！',ex:['教科書を見ると、眠くなるんだ','テスト範囲を思い出して、手が止まった','中を読んでしまった。意外と面白かった','宿題を思い出して、目の前が暗くなった']},
+  {e:'🎳',jp:'ボウリングのピン',line:'ピンの方を蹴るのかよ！',ex:['ピンを止めたらストライクを邪魔すると思った','ピンは倒れるもの。ゴールに入るのは自然の流れだ','あの回転は、プロのボウラーだった']},
+  {e:'🎤',jp:'マイク',line:'マイクはファンサじゃない！',ex:['マイクを弾いたらハウリングすると思った','あいつのファンに恨まれるのが怖かった','握った瞬間、歌いそうになった']},
+  {e:'💣',jp:'煙玉',line:'煙玉!? 忍べよ！',ex:['煙で何も見えなかった','気づいたら、もう入っていた。忍者だった','目にしみて、涙が止まらなかった']},
+  {e:'🦴',jp:'骨',line:'それ自分の骨じゃないよな！？',ex:['骨を拾うのは、試合のあとにしようと思った','カルシウムが足りてなかった','骨のある相手だった。文字どおり']},
+  {e:'🍳',jp:'フライパン',line:'母ちゃん、晩ごはんは！？',ex:['フライパンは熱いと思った。実際、熱かった','晩ごはんのことを考えていた','母ちゃんに怒られる気がして手を引っこめた']},
+  {e:'🎁',jp:'プレゼント（中身は石炭）',line:'プレゼントを蹴るサンタがいるか！',ex:['プレゼントは受け取るのが礼儀だと思った','開けるまで中身が気になって、手が出せなかった','石炭だと分かって、心が折れた','サンタを疑いたくなかった']},
+  {e:'🐟',jp:'魚',line:'おやつを蹴るな！',ex:['魚がピチピチはねて、つかめなかった','生ぐさくて、手を出すのをためらった','あいつ、空中で泳いでいた','おやつを取り上げるのは、かわいそうだった']},
+  {e:'🪐',jp:'惑星',line:'それ惑星！！',ex:['惑星は無理だろ。物理的に','重力に引っぱられた','止めたら地球の軌道がずれる気がした','あの大きさは、宇宙の大きさだった']},
+  {e:'🔮',jp:'水晶玉',line:'割れたら弁償だぞ！',ex:['割ったら弁償だと思った','水晶玉に、俺の負ける未来が映っていた','のぞきこんだら、目が離せなくなった']},
+  {e:'🧤',jp:'未来のグローブ',line:'未来の俺のグローブ蹴るな！',ex:['未来の俺のグローブだぞ。過去の俺が止められるわけない','タイムパラドックスが起きると思った','未来の俺が、わざと通した気がする']},
+  {e:'🏆',jp:'GGKのトロフィー',line:'俺のトロフィー返せ！',ex:['自分のトロフィーは、受け止められなかった','トロフィーに映った自分に見とれた','重たかった。栄光の重さだった']}];
+const SUSHI_ZAKO={e:'🍣',jp:'お寿司',line:'へいお待ち、じゃねえ！',ex:['寿司は回すもの。止めるものじゃない','シャリがほどけて、手からこぼれた','わさびが目にしみた','板前さんに失礼だと思った']};
+const THING_EXCUSE_ANY=[j=>`${j}で決められるとは思わなかった`,j=>`サッカーのルールに「${j}」は書いてなかった`,j=>`${j}を止める練習は、してこなかった`,
+  j=>`${j}が飛んできた時点で、俺の負けだった`,j=>`まさか${j}とは……油断した`,j=>`あれは${j}じゃない。${j}の形をした何かだ`,
+  j=>`審判、今の${j}は反則だろ……`,j=>`俺はサッカーをしに来たんだ。${j}を止めに来たんじゃない`,j=>`${j}に気をとられて、全部忘れた`,
+  j=>`${j}は、思ったより速かった`,j=>`次は${j}対策をしてくる`,j=>`GGKの手は、${j}用にはできていない`];
+function thingExcuse(t){return Math.random()<0.55?pickL(t.ex):pickL(THING_EXCUSE_ANY)(t.jp);}   /* v6.3：物で失点したら、その物のセリフだけ */
 function thingOf(b){return b&&b.skin?(b.skin==='sushi'?SUSHI_ZAKO:BOSS_THING[b.skin-1]):null;}
 function newBall(type,x,z,owner,windup){
   return{type,off:false,t:-windup,windup,state:'wind',pos:{x,y:BR,z},prev:{x,y:BR,z},v:{x:0,y:0,z:0},trail:[],spin:0,life:0,passK:false,alpha:1,
@@ -887,7 +892,7 @@ const VOICES=['読者の声「うちの猫もGGKに憧れています」（主�
 const WEATHER=['明日の天気：ボール、ところによりマグロ','明日の天気：晴れ時々金だらい','明日の天気：くもりのちスイカ','明日の天気：ニワトリ注意報'];
 const FORTUNE=['大吉　ラッキーアイテム：マグロ','中吉　顔面に注意','小吉　ネコに好かれる','吉　母ちゃんに感謝せよ','末吉　金だらいが降るでしょう','凶　でもGGKなら大丈夫','大凶　ネコが頭に乗る'];
 let fortune=pickL(FORTUNE),newsExtra=['','',''];
-const MISSIONS=[{txt:'次は顔で止めろ！',k:'face'},{txt:'次はダイブで止めろ！',k:'dive'},{txt:'次はキャッチしろ！',k:'catch'},{txt:'次は立ったまま止めろ！',k:'stand'}];
+const MISSIONS=[{txt:'次は顔で止めろ！',k:'face'},{txt:'次は飛びついて止めろ！',k:'dive'},{txt:'次はキャッチしろ！',k:'catch'},{txt:'次は立ったまま止めろ！',k:'stand'}];
 // 止めるほど名前のGが増える（25本ごと）
 function ggkName(){return 'G'.repeat(Math.min(8,2+Math.floor(saves/25)))+'K';}
 function addSign(s){if(!signExtra.includes(s)){signExtra.push(s);if(signExtra.length>4)signExtra.shift();}if(time-signT>3){signT=time;buildStands();}}
@@ -929,7 +934,7 @@ function thingSave(b,cx,cy){
 function angLerp(a,b,t){let d=b-a;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return a+d*t;}
 function dive(){
   if(state!=='play'&&state!=='var')return;if(K.mode!=='stand'&&K.mode!=='rise'&&K.mode!=='land'&&K.mode!=='down')return;   // v2.7：起き上がり中・寝そべり中でもすぐ跳べる
-  if(K.mode!=='stand'){K.x=clamp(K.c.x,-4.8,4.8);if(!K.diveSaved&&state==='play'){K.diveSaved=true;whiffs++;}}
+  if(K.mode!=='stand'){K.x=clamp(K.c.x,-4.8,4.8);K.diveSaved=true;}   /* v6.2：飛びつきは自動なので空振りは数えない */
   const ks=KS(),c0={x:K.x,y:1.0*ks};
   let dx=ptr.x-c0.x,dy=clamp(ptr.y,0.15,2.8)-c0.y,L=Math.hypot(dx,dy);
   if(L<0.3)return;
@@ -946,6 +951,21 @@ function dive(){
   if(K.low){const sd=sgn(dx);K.side=sd;ce.x=clamp(c0.x+sd*Math.max(0.25,Math.abs(dx)-1.05*ks),-5,5);ce.y=0.26*ks;K.angEnd=sd>0?-0.06:Math.PI+0.06;K.vertical=false;}
   sfx.dive();
 }
+/* v6.2：操作はシンプルに「グローブを構える位置」だけ。しゃがみ・ジャンプ・横っ飛びは全部自動。
+   狙っている球（構えた位置の近くに来る球）が着弾0.3秒前になっても、走って手を伸ばすだけでは届かない時に、自動でそこへ飛びつく（高い所＝ジャンプ、低い所＝横っ飛びで寝そべる） */
+function autoDive(){
+  if(state!=='play'||holding())return;
+  if(K.mode!=='stand'&&K.mode!=='rise'&&K.mode!=='land'&&K.mode!=='down')return;
+  const ks=KS(),px=clamp(ptr.x,-6,6),py=clamp(ptr.y,0.15,2.8);
+  for(const b of balls){
+    if(b.state!=='fly'||b.passK||b.off||b.ghost||!b.cross)continue;
+    const rem=(b.tK-b.t)/rateOf(b);if(rem<=0||rem>DIVE_T*0.95)continue;
+    if(Math.hypot(b.cross.x-px,b.cross.y-py)>1.3)continue;   /* 構えた位置の近くに来る球だけ（別の球を狙っている時は飛ばない） */
+    const sp=RUN*(awake>0?1.5:1)*rem,kx=K.mode==='stand'?K.x+clamp(clamp(px,-4.6,4.6)-K.x,-sp,sp):K.c.x;
+    const cr=clamp((0.85-py)/0.6,0,1),shy=(1.0-cr*0.5)*ks+0.45*ks;
+    if(Math.hypot(px-kx,py-shy)>0.92*ks){dive();return;}
+  }
+}
 function setDivePose(){
   const ks=KS();K.d={x:Math.cos(K.ang),y:Math.sin(K.ang)};
   const p={x:K.d.y,y:-K.d.x},hx=K.c.x+K.d.x*1.12*ks,hy=K.c.y+K.d.y*1.12*ks;
@@ -953,6 +973,7 @@ function setDivePose(){
 }
 function updKeeper(dt){
   const ks=KS();if(K.daze>0)K.daze-=dt;
+  autoDive();
   if(K.mode==='stand'){
     const run=RUN*(awake>0?1.5:1);   // v3.7：ふらふら（★）は見た目だけ。動きは遅くならない
     const tx=clamp(ptr.x,-4.6,4.6),dx=tx-K.x,sp=run*dt;let mv=clamp(dx,-sp,sp);
@@ -996,8 +1017,7 @@ function updKeeper(dt){
       const tg=[{x:shx+vx-0.12*ks,y:shy+vy},{x:shx+vx+0.12*ks,y:shy+vy}],k=Math.min(1,e*1.6);
       K.hands=K.hands.map((h,i)=>({x:lerp(h.x,tg[i].x,k),y:lerp(h.y,tg[i].y,k)}));}
     if(u>=1){K.mode='stand';K.quick=false;K.crouch=crT;K.x=clamp(K.c.x,-4.8,4.8);K.vx=0;
-      if(!K.diveSaved&&state==='play'){K.diveSaved=true;whiffs++;popText('スカッ…',K.x,2.2,KZ,'#aaa',24,0.8);
-        if(whiffs%3===0){popText('イエローカード！審判「遅延行為では？」',K.x,2.7,KZ,'#ffe14d',22,1.4);comment('実況：おっと審判がGGKを睨んでいる！');}}}
+      K.diveSaved=true;}
   }
 }
 // どちらかのグローブ（半径0.1m×KS）が中央の円に少しでもかかっていればOK
@@ -1110,11 +1130,11 @@ function goal(b){
   if(bonus){bonusGoal(b);return;}   /* v4.4：ボーナス面は失点してもゲームオーバーにならない */
   if(devInv){b.state='net';netB={x:b.pos.x-GX,y:b.pos.y,a:1};popText('失点（無敵中）',0,GH+1.0,KZ,'#ffd34a',30,1.0);return;}
   // VAR判定（1試合1回だけ・25%でノーゴール）
-  if(!varUsed&&saves>=5&&varNear(b)<1.0&&Math.random()<0.5){varUsed=true;state='var';varT=0;varBall=b;b.state='net';netB={x:b.pos.x-GX,y:b.pos.y,a:1};startVAR(b);sfx.var();comment('実況：おっと…グローブの先、ギリギリ！ここでVARが入ります！');return;}   /* v4.6：惜しい失点の時だけ。くだらない理由でノーゴールのサービス */
-  b.state='net';state='over';overT=0;slow=0.28;flash=0.6;shake=14;lastGoalType=b.type;
+  if(!varUsed&&!b.skin&&saves>=5&&varNear(b)<1.0&&Math.random()<0.5){varUsed=true;state='var';varT=0;varBall=b;b.state='net';netB={x:b.pos.x-GX,y:b.pos.y,a:1};startVAR(b);sfx.var();comment('実況：おっと…グローブの先、ギリギリ！ここでVARが入ります！');return;}   /* v4.6：惜しい失点の時だけ。くだらない理由でノーゴールのサービス */
+  b.state='net';state='over';overT=0;slow=0.28;flash=0.6;shake=14;lastGoalType=b.type;lastGoalThing=thingOf(b);
   netB={x:b.pos.x-GX,y:b.pos.y,a:1};
   if(saves>best){best=saves;newBest=true;try{localStorage.setItem('ggk_best',best);}catch(e){}}
-  lastQuote=Math.random()<0.6?goalExcuse(lastGoalType):saves<10?'いやボールは南に向いていたから敗北ではない！':saves<30?'……くそッ。次は、止める。':'……今日の俺は、確かにGGKだった。';ggkSay(lastQuote,0);newsPhoto=null;
+  lastQuote=lastGoalThing?thingExcuse(lastGoalThing):Math.random()<0.6?goalExcuse(lastGoalType):saves<10?'いやボールは南に向いていたから敗北ではない！':saves<30?'……くそッ。次は、止める。':'……今日の俺は、確かにGGKだった。';ggkSay(lastQuote,0);newsPhoto=null;
   texts.push({txt:'客席の母「よく頑張ったね…」',sx:W/2,sy:H*0.5,col:'#ffd0e0',size:22,life:1.6,max:1.6});
   lastSaves=saves;newsExtra=[loot.length?'本日の戦利品：'+loot.slice(-3).join('、')+'（換金不可）':pickL(WEATHER),pickL(VOICES),pickL(ADS)];GW=GW0;GWt=GW0;
   comment(pickL(['実況：ゴーーール！GGK、ついに破られたァ！','実況：あぁーっと！入ってしまったァ！']));
@@ -2015,12 +2035,12 @@ function drawHUD(){
     txt(VERSION,W/2+Math.min(260*s,W*0.42),H*0.26-46*s,22*s,'#fff');
     txt('1点でも入ったら即終了。キャッチして、投げて、全員ぶっ飛ばせ！',W/2,H*0.26+78*s,21*s,'#fff');
     if(TOUCH){   // スマホはタッチ操作の説明だけ大きめに
-      txt('指でなぞる：キーパーが追う／手を構える',W/2,H*0.47+6*s,22*s,'#dfe');
-      txt('キーパーから離れた場所をタップ：そこへダイブ',W/2,H*0.47+44*s,22*s,'#dfe');
+      txt('指でなぞる：グローブがそこへ（指の少し上）',W/2,H*0.47+6*s,22*s,'#dfe');
+      txt('しゃがむ・跳ぶ・飛びつくは自動　キャッチしたらタップで返球',W/2,H*0.47+44*s,22*s,'#dfe');
     }else{
-      txt('マウス移動：キーパーが追う／手を構える　クリック：そこへダイブ',W/2,H*0.47,18*s,'#dfe');
-      txt('スマホ：キーパー付近をドラッグで移動／離れた場所をタップでダイブ',W/2,H*0.47+28*s,18*s,'#dfe');
-      txt('キーボード：矢印で構え位置　Space：ダイブ',W/2,H*0.47+56*s,18*s,'#dfe');
+      txt('マウス：グローブを構える位置（しゃがむ・ジャンプ・横っ飛びは自動）',W/2,H*0.47,18*s,'#dfe');
+      txt('クリック：キャッチした球を投げ返す　スマホ：指でなぞる／タップで返球',W/2,H*0.47+28*s,18*s,'#dfe');
+      txt('キーボード：矢印で構え位置　Space：投げ返す',W/2,H*0.47+56*s,18*s,'#dfe');
     }
     txt('◎ 内側の円にグローブが触れたらキャッチ（緑）、外側の輪に触れたら弾く（黄）！点線は枠外',W/2,H*0.47+90*s,17*s*(TOUCH?1.3:1),'#ffe9a0');
     txt('投げ返して敵のエネルギーを削れ！輪が満ちた瞬間の剛速返球なら一撃KO！',W/2,H*0.47+(TOUCH?124:118)*s,17*s*(TOUCH?1.3:1),'#ffb36b');
@@ -2073,14 +2093,14 @@ function captureNewsPhoto(){   // v4.9：スポーツ紙の1面らしくカラ�
 }
 
 function makeArticle(){
-  const T=TEAMS[team],ty=TYPE_JP[lastGoalType]||'シュート',rk=rankOf(saves)[1];
+  const T=TEAMS[team],ty=lastGoalThing?lastGoalThing.jp:(TYPE_JP[lastGoalType]||'シュート'),rk=rankOf(saves)[1];
   let s=`【本紙GGK番】${T.name}戦で、ついにGGKのゴールが割られた。この日のGGKは${saves}本のシュートを止め、相手選手${kos}人をスタンドへ送り込んだ。`;
   if(maxCombo>=2)s+=`最大${maxCombo}連続セーブ`+(maxHits>=2?`、一度に${maxHits}人を倒す場面もあった。`:'を記録した。');
   if(bestTech)s+=`中でも「${bestTech}」には、満員の観客が総立ちとなった。`;
-  s+=`決勝点は「${ty}」。`+(saves<10?'あまりに早い幕切れに、場内は深いため息に包まれた。':'最後は力尽きたが、場内からは惜しみない拍手が送られた。');
+  s+=(lastGoalThing?`決勝点は、ボールですらない「${ty}」だった。`:`決勝点は「${ty}」。`)+(saves<10?'あまりに早い幕切れに、場内は深いため息に包まれた。':'最後は力尽きたが、場内からは惜しみない拍手が送られた。');
   if(lastQuote)s+=`試合後、GGKは「${lastQuote}」と言葉少なに語った。`;
   if(teamsBeaten)s+=`この日倒したチームは${teamsBeaten}。`;
-  s+=`称号は「${rk}」。守護神の目は、すでに次のボールを見据えている。`;
+  s+=`称号は「${rk}」。守護神の目は、すでに次の一本を見据えている。`;
   return s.replace(/\d+/g,m=>kanjiNum(+m)).replace(/GGK/g,'ＧＧＫ');
 }
 // 縦書き
@@ -2124,7 +2144,7 @@ function drawNewspaper(){
   g.fillStyle='rgba(0,0,0,0.45)';g.fillRect(7,10,800,520);
   g.fillStyle=paperTex;g.fillRect(0,0,800,520);g.fillStyle='rgba(255,255,250,0.35)';g.fillRect(0,0,800,520);
   let gr=g.createRadialGradient(400,260,220,400,260,560);gr.addColorStop(0,'rgba(255,250,235,0)');gr.addColorStop(1,'rgba(160,130,70,0.18)');g.fillStyle=gr;g.fillRect(0,0,800,520);
-  const M=MINCHO,GO=FONT,INK=N_INK,RED=N_RED,BLUE='#0b46b8',NAVY='#062160',YEL='#ffd200',ty=TYPE_JP[lastGoalType]||'シュート';   /* v5.0：青が基調 */
+  const M=MINCHO,GO=FONT,INK=N_INK,RED=N_RED,BLUE='#0b46b8',NAVY='#062160',YEL='#ffd200',ty=lastGoalThing?lastGoalThing.jp:(TYPE_JP[lastGoalType]||'シュート');   /* v5.0：青が基調 */
   // ── 題字（赤地に白の斜体）と青い帯
   {const mg=g.createLinearGradient(0,14,0,78);mg.addColorStop(0,'#1a5ee0');mg.addColorStop(1,NAVY);g.fillStyle=mg;g.fillRect(18,14,250,64);}
   g.save();g.translate(30,64);g.transform(1,0,-0.18,1,0,0);g.fillStyle='#fff';g.textAlign='left';g.textBaseline='alphabetic';
@@ -2212,6 +2232,7 @@ function newsFukuro(str,x,y,size,font,fill,line,shadow,maxW,skew){
 // ---------- input ----------
 function setPtr(e){
   const r=cv.getBoundingClientRect();ptr.sx=e.clientX-r.left;ptr.sy=e.clientY-r.top;
+  if(e.pointerType==='touch'&&(state==='play'||state==='var'))ptr.sy-=Math.max(36,H*0.1);   /* v6.2：スマホはグローブを指の少し上に（指でボールが隠れない） */
   const w=unproj(ptr.sx,ptr.sy);ptr.x=w.x;ptr.y=clamp(w.y,0.1,2.9);
 }
 // ---------- v1.4 開発者モード：PC＝Shift＋スタート／スマホ＝スタート長押し。各チーム・各ボスから始められる ----------
@@ -2380,7 +2401,7 @@ const NEGO_EARTH=[['b','地球の命運を賭けた一撃だ！','fire'],['g','�
 const GOAL_EXCUSES={bunshin:['ボールが2個に見えた。いや3個だった'],vanish:['消えたんだ。本当に消えたんだ'],curve:['あれは曲がったんじゃない、俺の人生が曲がったんだ'],
   knuckle:['ボールが笑ってた'],stop:['止まったから、止めなくていいと思った'],warp:['ワープは反則だろ……'],feint:['俺はボールを信じてた'],split:['分かれるなら先に言ってくれ'],
   zigzag:['ボールが酔っ払ってた'],giant:['でかすぎて、どれがボールか分からなかった']};
-const GOAL_EXCUSE_ANY=['芝生が俺に話しかけてきた','実は昨日から右足の小指が…','ナイターなのに太陽がまぶしかった','ボールが俺を避けた','銅像に見とれていた','監督の弁当がうまそうだった'];
+const GOAL_EXCUSE_ANY=['芝生が俺に話しかけてきた','実は昨日から右足の小指が…','ナイターなのに太陽がまぶしかった','なんかあのボール、めっちゃ臭かったんよ','銅像に見とれていた','監督の弁当がうまそうだった'];
 const NEWS_ADS=['広告：GGK愛用！絶対に破れないパンツ','広告：河川敷FC・源さんの腰痛ベルト','広告：全治0.1秒！驚異の起き上がり整体院','広告：GGK記念墓地　好評分譲中','広告：GGK育毛剤　カラスにも負けない','広告：顔面保険　GGKも加入（審査中）'];
 let attackKOs=0,coach=null,cheerSquad=[],sideNotes=[],talkQ=[],talkWait=0,banterT=20,banterI=0,gorilla=false,recT=0,faceDmg=0,dmgT=0,press=[],ufoFx=[],jumboCrack=0,
   statueP=0,statueDone=false,statueFans=false,alienSeed=[],earthSaid=false;
@@ -2997,10 +3018,7 @@ cv.addEventListener('pointerdown',e=>{
   if(state==='over')return;
   if(state==='play'&&GCUT){gcutNext();return;}   /* v6.1：カットイン中のクリック／タップは「次へ」（ダイブしない） */
   if(state==='play'&&gaugePress())return;   /* v4.1：ボールを持っている＝クリック／タップはどこでも返球（ダイブしない） */
-  const ox=ptr.x,oy=ptr.y;setPtr(e);
-  if(e.pointerType==='touch'&&Math.hypot(ptr.x-K.c.x,ptr.y-1.2)<1.1)return;
-  if(e.button!==undefined&&e.button>0){ptr.x=ox;ptr.y=oy;return;}
-  dive();
+  setPtr(e);   /* v6.2：ダイブ操作は廃止。タップした所へグローブを構えるだけ */
 });
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
@@ -3010,7 +3028,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyS'&&stageBtn()){openStage();return;}
   if(e.code==='Space'||e.code==='Enter'){e.preventDefault();
     if((state==='title'||(state==='over'&&overT>1.8))&&e.shiftKey){openDev();return;}
-    if(state==='title')start();else if(state==='over'){if(overT>1.8)retry();}else if(state==='play'&&GCUT)gcutNext();else if(!gaugePress())dive();}
+    if(state==='title')start();else if(state==='over'){if(overT>1.8)retry();}else if(state==='play'&&GCUT)gcutNext();else gaugePress();}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
 // iPhone Safari は touchend でないと音が鳴らない端末があるので念のため
