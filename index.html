@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v6.9';
+const VERSION='v7.0';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -167,22 +167,32 @@ function bgmNoise(t,dur,vol,fc,type){
   const gn=AC.createGain();gn.gain.setValueAtTime(vol,t);gn.gain.exponentialRampToValueAtTime(0.0001,t+dur);
   s.connect(f);f.connect(gn);gn.connect(bgmG);s.start(t,Math.random()*0.5,dur+0.02);
 }
+/* v7.0：基本BGMをリズミカルに。4つ打ち＋裏の「チッ」＋2・4拍のクラップ＋16分で跳ねるファンクベース＋裏打ちのコード刻み＋ペンタのリフ */
+const BGM_BASS2=[1,0,1,2,0,1,0,3,1,0,2,1,0,3,2,0];   // 0休 1根音 2オクターブ 3五度（16分の跳ね）
+const BGM_RIFF=[440,0,523.3,0,587.3,0,523.3,440,0,659.3,0,587.3,523.3,0,440,0];
+function bgmKick(t,v){const o=AC.createOscillator(),gn=AC.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(40,t+0.13);
+  gn.gain.setValueAtTime(v,t);gn.gain.exponentialRampToValueAtTime(0.0001,t+0.18);o.connect(gn);gn.connect(bgmG);o.start(t);o.stop(t+0.2);}
+function bgmSnare(t,v){bgmNoise(t,0.13,v,1900,'bandpass');bgmNoise(t,0.06,v*0.6,6000,'highpass');
+  const o=AC.createOscillator(),gn=AC.createGain();o.type='triangle';o.frequency.setValueAtTime(240,t);o.frequency.exponentialRampToValueAtTime(150,t+0.06);
+  gn.gain.setValueAtTime(v*0.7,t);gn.gain.exponentialRampToValueAtTime(0.0001,t+0.08);o.connect(gn);gn.connect(bgmG);o.start(t);o.stop(t+0.1);}
+function bgmCrash(t,v){bgmNoise(t,0.9,v,5000,'highpass');}
 function bgmPlay(s,t){
   if(bonus&&state==='play'){bgmPlayBonus(s,t,bonus.kind);return;}   /* v4.4：ボーナス面は専用BGM */
   const i=s&15,bar=(s>>4)&3,r=BGM_ROOT[bar];
-  if(i%4===0){const o=AC.createOscillator(),gn=AC.createGain();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(42,t+0.14);
-    gn.gain.setValueAtTime(0.9,t);gn.gain.exponentialRampToValueAtTime(0.0001,t+0.18);o.connect(gn);gn.connect(bgmG);o.start(t);o.stop(t+0.2);}
-  if(i%4===2)bgmNoise(t,0.05,0.28,7000,'highpass');else if(i&1)bgmNoise(t,0.025,0.09,8000,'highpass');
-  if(i===4||i===12)bgmNoise(t,0.12,0.32,1600,'bandpass');
-  const p=BGM_BASS[i];
-  if(p){const f=r*(p===2?2:p===3?1.5:1);bgmNote(t,f,BGM_STEP*1.6,'sawtooth',0.5,420);bgmNote(t,f,BGM_STEP*1.8,'sine',0.55);}
-  if(i===2||i===7||i===10||i===14)for(const f of BGM_CH[bar])bgmNote(t,f,0.09,'square',0.035,1800);
+  if(i%4===0||i===10||(bar===3&&i===14))bgmKick(t,i%4===0?0.9:0.55);
+  if(i===4||i===12)bgmSnare(t,0.34);else if(i===7||i===15)bgmSnare(t,0.07);   // 2・4拍＋ゴースト
+  if(i%4===2)bgmNoise(t,0.09,0.2,7500,'highpass');else bgmNoise(t,0.022,i&1?0.07:0.12,8500,'highpass');   // 裏はオープン気味
+  if(s===0)bgmCrash(t,0.12);
+  const p=BGM_BASS2[i];
+  if(p){const f=r*(p===2?2:p===3?1.5:1);bgmNote(t,f,BGM_STEP*0.85,'sawtooth',0.5,520);bgmNote(t,f,BGM_STEP*0.95,'sine',0.5);}
+  if(i===2||i===6||i===10||i===14||(i===15&&bar===3))for(const f of BGM_CH[bar])bgmNote(t,f,0.06,'square',0.03,2200);
+  if(bar>=2){const m=BGM_RIFF[i];if(m)bgmNote(t,m*(bar===3?0.891:1),0.1,'triangle',0.09);}
 }
 function bgmTick(){
   if(!AC||AC.state!=='running'||!master)return;
   if(!bgmG){bgmG=AC.createGain();bgmG.gain.value=0;bgmG.connect(master);
     hatBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=hatBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
-  const want=state==='over'?0.07:state==='title'?0.14:0.2;
+  const want=state==='over'?0.07:state==='title'?0.14:(bonus&&state==='play')?0.25:0.2;   /* v7.0：ボーナス面は少し大きく */
   if(want!==bgmWant){bgmWant=want;bgmG.gain.cancelScheduledValues(AC.currentTime);bgmG.gain.setTargetAtTime(want,AC.currentTime,0.4);}
   const now=AC.currentTime;if(bgmNext<now)bgmNext=now+0.05;
   while(bgmNext<now+0.15){bgmPlay(bgmStep,bgmNext);bgmNext+=BGM_STEP;bgmStep=(bgmStep+1)&63;}
@@ -2805,22 +2815,32 @@ function drawBonusHUD(){
     txt(R.win?'ボーナス成功！':'ボーナス終了',W/2,y+34*s,36*s,R.win?'#ffd23a':'#fff');txt('獲得品（使い道はありません）',W/2,y+70*s,16*s,'#cde');
     R.got.forEach((x,i)=>txt('🎫 '+x,W/2,y+(102+i*30)*s,Math.min(22*s,W*0.66/x.length*1.7),'#fff'));}
 }
-// BGM：ボーナス面専用（ウンコ大会＝陽気なボンゴとマリンバ／崖＝せき立てるティンパニと金管）
+// BGM：ボーナス面専用。v7.0 派手に（ウンコ大会＝4つ打ち＋ボンゴ＋明るい主旋律＋マリンバの分散和音／崖＝疾走するベース＋金管の刻み＋勇ましい主旋律）。どちらも4小節ごとにシンバル、最後の小節はスネアのロール
 const BGB_UNKO_ROOT=[65.41,87.31,98,65.41],BGB_UNKO_MEL=[523.3,0,659.3,587.3,523.3,0,440,0,392,440,523.3,0,587.3,659.3,0,523.3];
+const BGB_UNKO_MEL2=[784,0,659.3,0,698.5,659.3,587.3,0,523.3,0,587.3,659.3,0,784,880,0];
+const BGB_UNKO_CH=[[261.6,329.6,392],[349.2,440,523.3],[392,493.9,587.3],[261.6,329.6,392]];
 const BGB_CLIFF_ROOT=[73.42,58.27,65.41,55],BGB_CLIFF_CH=[[293.7,349.2,440],[233.1,293.7,349.2],[261.6,329.6,392],[220,277.2,329.6]];
+const BGB_CLIFF_MEL=[[587.3,0,0,587.3,698.5,0,880,0,0,0,784,0,698.5,0,659.3,0],[698.5,0,0,698.5,587.3,0,466.2,0,0,0,523.3,0,587.3,0,698.5,0],[784,0,0,784,659.3,0,523.3,0,0,0,587.3,0,659.3,0,784,0],[880,0,0,880,830.6,0,659.3,0,0,0,554.4,0,659.3,0,880,0]];
+function bgmLead(t,f,dur,vol,type){bgmNote(t,f,dur,type||'square',vol,3200);bgmNote(t,f*2,dur*0.8,'triangle',vol*0.35);}
 function bgmPlayBonus(s,t,kind){
-  const i=s&15,bar=(s>>4)&3;
+  const i=s&15,bar=(s>>4)&3,roll=bar===3&&i>=12;
   const tom=(f0,f1,v)=>{const o=AC.createOscillator(),gn=AC.createGain();o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+0.12);gn.gain.setValueAtTime(v,t);gn.gain.exponentialRampToValueAtTime(0.0001,t+0.16);o.connect(gn);gn.connect(bgmG);o.start(t);o.stop(t+0.18);};
+  if(i===0&&bar===0)bgmCrash(t,0.2);
+  if(roll)bgmSnare(t,0.12+(i-12)*0.06);
   if(kind==='unko'){
-    if(i===0||i===6||i===8||i===11)tom(180,120,0.6);if(i===3||i===10||i===14)tom(300,220,0.45);
-    if(i&1)bgmNoise(t,0.03,0.1,6000,'highpass');
-    const r=BGB_UNKO_ROOT[bar];if(i%4===0||i===10)bgmNote(t,r*(i===10?1.5:1),BGM_STEP*2,'triangle',0.5);
-    const m=BGB_UNKO_MEL[i];if(m)bgmNote(t,m*(bar===3?0.75:1),0.16,'sine',0.13);
+    if(i%4===0)bgmKick(t,0.85);if(!roll&&(i===4||i===12))bgmSnare(t,0.3);
+    if(i===2||i===6||i===11)tom(200,140,0.45);if(i===3||i===10||i===14)tom(320,230,0.4);   // ボンゴ
+    bgmNoise(t,i%4===2?0.08:0.025,i%4===2?0.16:0.08,7000,'highpass');
+    const r=BGB_UNKO_ROOT[bar];if(i%2===0||i===7)bgmNote(t,r*(i%4===2?2:i===10?1.5:1),BGM_STEP*0.9,'sawtooth',0.4,600);
+    bgmNote(t,BGB_UNKO_CH[bar][i%3]*2,0.09,'sine',0.07);   // マリンバの分散和音
+    const m=(bar%2?BGB_UNKO_MEL2:BGB_UNKO_MEL)[i];if(m)bgmLead(t,m,0.14,0.07);
   }else{
-    if(i%4===0)tom(110,50,0.9);if(i===14||i===15)tom(140,60,0.6);
-    bgmNoise(t,0.02,i%2?0.06:0.12,9000,'highpass');
-    const r=BGB_CLIFF_ROOT[bar];bgmNote(t,r*(i%2?2:1),BGM_STEP*0.9,'sawtooth',0.35,500);
-    if(i===0||i===3||i===6)for(const f of BGB_CLIFF_CH[bar])bgmNote(t,f,0.22,'sawtooth',0.04,1400);
+    if(i%2===0)bgmKick(t,i%4===0?0.95:0.5);if(!roll&&(i===4||i===12))bgmSnare(t,0.32);
+    if(i===15||i===14)tom(140,60,0.6);
+    bgmNoise(t,0.02,i%2?0.06:0.13,9000,'highpass');
+    const r=BGB_CLIFF_ROOT[bar];bgmNote(t,r*(i%2?2:1),BGM_STEP*0.8,'sawtooth',0.4,650);   // 疾走ベース
+    if(i===0||i===3||i===6||i===10||i===12)for(const f of BGB_CLIFF_CH[bar]){bgmNote(t,f,0.16,'sawtooth',0.045,1800);bgmNote(t,f/2,0.16,'sawtooth',0.03,900);}   // 金管の刻み
+    const m=BGB_CLIFF_MEL[bar][i];if(m)bgmLead(t,m,BGM_STEP*2.6,0.06,'sawtooth');
   }
 }
 
