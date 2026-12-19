@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v7.2';
+const VERSION='v7.3';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -349,11 +349,11 @@ function comment(s){
   // 実況がたまに噛む
   if(s.startsWith('実況：')&&s.length>5&&Math.random()<0.08){const c=s[3];s='実況：'+c+'、'+c+'、'+s.slice(3)+'（噛んだ）';}
   ticker={txt:s,t:2.6};}
-const KS=()=>awake>0?1.35:1;   // GGKモード中はキーパーが1.35倍
+const KS_BIG=1.8;let ksG=1;const KS=()=>ksG;   // GGKモード中はキーパーが大きくなる（v7.3：1.35→1.8倍。0.4秒で一気に巨大化・戻る時も滑らか）
 
 function reset(){
   balls=[];parts=[];texts=[];shooters=[];koStands=[];saves=0;score=0;newBest=false;time=0;spawnT=2.8;hitStop=0;shake=0;slow=1;overT=0;flash=0;lastKmh=0;netB.a=0;
-  heat=0;awake=0;awakeFx=0;diveCombo=0;whiffs=0;kos=0;faces=0;butts=0;bestTech='';bestTechKmh=0;varUsed=false;varT=0;varBall=null;varGag=null;
+  heat=0;awake=0;awakeFx=0;ksG=1;diveCombo=0;whiffs=0;kos=0;faces=0;butts=0;bestTech='';bestTechKmh=0;varUsed=false;varT=0;varBall=null;varGag=null;
   evT=18;ev=null;lastEv='';GX=0;windAx=0;pkNext=false;tarai=null;taraiT=9;pigeons=[];teamsBeaten=0;
   K.x=0;K.mode='stand';K.t=0;K.c={x:0,y:1};K.ang=Math.PI/2;K.d={x:0,y:1};K.vx=0;K.daze=0;K.diveSaved=true;
   ptr.x=0;ptr.y=1.3;say={txt:'',t:0,hot:0};
@@ -987,6 +987,7 @@ function setDivePose(){
   K.hands[0]={x:hx-p.x*0.1*ks,y:hy-p.y*0.1*ks};K.hands[1]={x:hx+p.x*0.1*ks,y:hy+p.y*0.1*ks};
 }
 function updKeeper(dt){
+  {const tg=awake>0?KS_BIG:1;ksG=tg>ksG?Math.min(tg,ksG+dt*(KS_BIG-1)/0.4):Math.max(tg,ksG-dt*(KS_BIG-1)/0.5);}
   const ks=KS();if(K.daze>0)K.daze-=dt;
   autoDive();
   if(K.mode==='stand'){
