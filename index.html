@@ -48,7 +48,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v5.7';
+const VERSION='v6.1';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -346,7 +346,7 @@ function reset(){
   ink=0;afroT=0;sootT=0;creamT=0;catT=0;noseT=0;baldT=0;motekiT=0;hearts=0;slowT=0;sneezeT=22;sneezeFx=0;peels=[];chicks=[];splats=[];fw=[];mission=null;cutin=null;postFace=null;
   heatHint=false;dog=null;momNext=false;teamT=0;GW=GW0;GWt=GW0;playT=0;bossStars=[];motekiShown=false;bossBanner=0;texts=[];
   combo=0;comboT=0;comboPop=0;maxCombo=0;fever=0;shock=[];zoom=0;speedLn=0;crowdJump=0;confetti=[];bigShout=null;bossShot=null;dramaT=0;maxHits=0;
-  inv=null;invT=28;invBag=[];poops=[];poopT=0;
+  inv=null;invT=28;invBag=[];poops=[];poopT=0;gcam=null;gcamCD=0;gcamPend=null;
 }
 // ---------- v1.3 乱入者（ゴリラ／暴れ牛の大群／謎のおっさん）。シュートはサッカーボールのまま、乱入者が試合を荒らす ----------
 let inv=null,invT=28,invBag=[],poops=[],poopT=0;
@@ -371,8 +371,43 @@ function hitPoop(pp){
   else{score+=100;popText('回避!',tx,ty+0.4,KZ,'#9f9',28,0.8);popText('ベチャッ',tx,0.3,KZ-0.2,'#a0661a',26,0.8);noise(0.12,0.7,400,0.6);}
   pp.dead=true;
 }
+/* v5.8：超常現象はすべて守護神（背後霊のおっさん）の仕業。現象が起きると、おっさんが肩の横にちょっとだけ現れて白状する（見た目だけ・操作に影響なし） */
+let gcam=null,gcamCD=0,gcamPend=null;
+const GHOST_DID={
+  goalwalk:[['o','ゴールもたまには散歩したいやろ',2.6],['g','おっさんの仕業か！！',1.8]],
+  shrink:[['o','ゴール、ちょっと縮めといたで。サービスや',2.8],['g','助かる…けどズルくない？',1.8]],
+  bigGoal:[['o','あ、逆や。大きしてもうた',2.4],['g','おっさん！！',1.6]],
+  tarai:[['o','上からタライ。お約束や',2.4],['g','誰との約束だよ！',1.8]],
+  snow:[['o','季節？ 霊には関係あらへん',2.6]],
+  fireworks:[['o','景気づけや！ たまや〜',2.4]],
+  blackout:[['o','電気、戻しといたで。わしが消したんやけど',2.8],['g','自作自演！',1.6]],
+  post:[['o','今のはわしがポストに当てたんや',2.4],['g','ほんとかよ…',1.6]],
+  bar:[['o','バーに当てといたで。貸しや',2.4],['g','ほんとかよ…',1.6]]};
+function ghostDid(key){
+  if(state!=='play'||bonus||!GHOST_DID[key])return;
+  const L=GHOST_DID[key].map(l=>l.slice());
+  if(inv&&inv.type==='ossan'){if(inv.ph!=='leave'&&!inv.lines.length&&!inv.bub){inv.lines=L;inv.lt=0.2;}return;}   /* もう出ていれば、その場で白状 */
+  if(gcamCD>0&&key!=='goalwalk'&&key!=='shrink'&&key!=='bigGoal'&&key!=='blackout')return;   /* 何度も出すぎないように（ポスト・タライ等は10秒に1回） */
+  const hp=headPos();gcam={x:hp.x+1.0,y:hp.y-0.25,side:1,alpha:0,t:0,dur:L.reduce((a,l)=>a+l[2],0)+1.2,lines:L,lt:0.35,bub:null,sw:null,used:false};gcamCD=10;
+  tone(330,0.7,'sine',0.08,220);
+}
+function ghostFollow(I,dt){
+  const hp=headPos();I.side=K.c.x>1.2?-1:K.c.x<-1.2?1:I.side;
+  const tx=hp.x+I.side*1.0,ty=hp.y-0.25+Math.sin(time*2.2)*0.08,k=Math.min(1,dt*3);I.x+=(tx-I.x)*k;I.y+=(ty-I.y)*k;
+  {const near=balls.some(b=>b.state==='fly'&&!b.passK&&!b.off&&(b.tK-b.t)/rateOf(b)<0.8),cur=I.see===undefined?1:I.see;I.see=cur+((near&&!I.sw?0.3:1)-cur)*Math.min(1,dt*10);}   /* 着弾直前の球があるときは薄くなってボールを隠さない */
+  if(I.lines.length&&I.ph!=='leave'){I.lt-=dt;if(I.lt<=0){const l=I.lines.shift();if(l[0]==='g'){say.t=0;ggkSay(l[1],1);}else I.bub={txt:l[1],t:l[2]};I.lt=l[2];}}
+  if(I.bub){I.bub.t-=dt;if(I.bub.t<=0)I.bub=null;}
+}
+function updGhostCam(dt){
+  gcamCD=Math.max(0,gcamCD-dt);
+  if(gcamPend){gcamPend.t-=dt;if(gcamPend.t<=0){const k=gcamPend.key;gcamPend=null;ghostDid(k);}}
+  if(!gcam)return;const C=gcam;
+  if(state!=='play'||(inv&&inv.type==='ossan')){gcam=null;return;}
+  C.t+=dt;ghostFollow(C,dt);C.alpha=clamp(Math.min(C.t/0.35,(C.dur-C.t)/0.6),0,1);if(C.t>=C.dur)gcam=null;
+}
 function updInv(dt){
-  if(state==='play'&&!inv&&teamBanner<=0&&bossBanner<=0&&!shooters.every(s=>s.state==='gone')){invT-=dt;if(invT<=0){startInv();invT=rand(16,24);}}
+  updGhostCam(dt);
+  if(state==='play'&&!inv&&!GCUT&&teamBanner<=0&&bossBanner<=0&&!shooters.every(s=>s.state==='gone')){invT-=dt;if(invT<=0){startInv();invT=rand(16,24);}}
   poopT=Math.max(0,poopT-dt);
   for(const pp of poops){pp.t+=dt;
     if(!pp.back){const u=pp.t/pp.T;if(u>=1&&!pp.dead){if(state==='play')hitPoop(pp);else pp.dead=true;}}
@@ -400,15 +435,11 @@ function updInv(dt){
         s.cowHit=time+0.8;if(!s.boss)s.hp=1;shooterHit(s);score+=400;popText('モォー!!',s.x,3,s.z,'#fff',30,0.9);}}}
     if(all&&I.t>2)inv=null;
   }else if(I.type==='ossan'){   /* v5.6：背後霊のおっさん。キーパーの肩の上をふわふわ付いてくる */
-    const hp=headPos();I.side=K.c.x>1.2?-1:K.c.x<-1.2?1:I.side;
-    const tx=hp.x+I.side*1.0,ty=hp.y-0.25+Math.sin(time*2.2)*0.08,k=Math.min(1,dt*3);I.x+=(tx-I.x)*k;I.y+=(ty-I.y)*k;
+    ghostFollow(I,dt);
     if(I.ph==='enter'){I.alpha=Math.min(1,I.alpha+dt*0.8);if(I.alpha>=1){I.ph='stay';I.tt=0;}}
     else if(I.ph==='stay'){I.tt+=dt;if(I.tt>(I.used?I.useT+1.8:15)){I.ph='leave';I.lv=1.3;I.lines=[];I.bub={txt:I.used?'ほな、成仏……はせえへんけど帰るわ':'ほな、帰るわ。背中、しっかりな',t:1.8};}}
     else if(I.ph==='leave'){I.lv-=dt;if(I.lv<=0){I.alpha-=dt*0.8;I.y+=dt*0.6;if(I.alpha<=0)inv=null;}}
-    {const near=balls.some(b=>b.state==='fly'&&!b.passK&&!b.off&&(b.tK-b.t)/rateOf(b)<0.8),cur=I.see===undefined?1:I.see;I.see=cur+((near&&!I.sw?0.3:1)-cur)*Math.min(1,dt*10);}   /* 着弾直前の球があるときは薄くなってボールを隠さない */
     if(I.sw){I.sw.t+=dt;if(I.sw.t>1.0)I.sw=null;}
-    if(I.lines.length&&I.ph!=='leave'){I.lt-=dt;if(I.lt<=0){const l=I.lines.shift();if(l[0]==='g'){say.t=0;ggkSay(l[1],1);}else I.bub={txt:l[1],t:l[2]};I.lt=l[2];}}
-    if(I.bub){I.bub.t-=dt;if(I.bub.t<=0)I.bub=null;}
   }
 }
 // ゴールに入りそうな球を、ゴールの中のおっさんがヘディングで1回だけ防ぐ
@@ -500,6 +531,7 @@ function drawInvWorld(items){
   if(inv&&inv.type==='gorilla')items.push({z:inv.z,f:()=>drawGorilla(inv)});
   if(inv&&inv.type==='cows')for(const c of inv.herd)items.push({z:c.z,f:()=>drawCow(c)});
   if(inv&&inv.type==='ossan')items.push({z:KZ-0.3,f:()=>drawOssan(inv)});
+  if(gcam)items.push({z:KZ-0.3,f:()=>drawOssan(gcam)});   /* v5.8：超常現象のときのちょい出し */
   for(const pp of poops){const u=clamp(pp.t/(pp.back?0.5:pp.T),0,1),G=inv&&inv.type==='gorilla'?inv:{x:pp.x0,z:pp.z0};
     const x=pp.back?lerp(pp.tx,G.x,u):lerp(pp.x0,pp.tx,u),z=pp.back?lerp(KZ,G.z,u):lerp(pp.z0,KZ,u),y=(pp.back?lerp(pp.ty,2,u):lerp(pp.y0,pp.ty,u))+Math.sin(u*Math.PI)*1.6;
     items.push({z,f:()=>{const q=P(x,y,z);drawPoopAt(q[0],q[1],Math.max(6,0.2*q[2]),pp.t*8);}});
@@ -718,6 +750,30 @@ function aim(b,x,y0,z,tx,ty,tz,spd,kind,off){
   if(kind==='drill')sw=Math.PI*2*3/T;
   Object.assign(b,{x0:x,y0,z0:z,vx:(tx-x-0.5*ax*T*T)/T,vy:(ty-y0+0.5*gr*T*T)/T,vz:(tz-z)/T,ax,gr,A,k,T,bh,bn,sr,sw,ty0:ty});
 }
+/* v6.0：ボスはときどき「チームの特色を活かした物」を蹴ってくる（寿司職人FCはザコもたまに寿司）。
+   見た目と名前だけが変わり、速さ・当たり判定・予想サークル・キャッチ／返球はふつうのボールと同じ（理不尽にしない） */
+const BOSS_THING=[
+  {e:'🍺',jp:'缶ビール',line:'源さん、それ飲みかけ！？'},
+  {e:'🧸',jp:'クマのぬいぐるみ',line:'ぬいぐるみを蹴るな！ 園児が泣くぞ！'},
+  {e:'🍉',jp:'スイカ',line:'売り物を蹴るな、会長！'},
+  {e:'🎃',jp:'かぼちゃ',line:'収穫物を蹴るな！'},
+  {e:'🍙',jp:'塩むすび',line:'おにぎりは食べ物だろ！'},
+  {e:'⚙️',jp:'歯車',line:'溶接科、何作ってんだ！'},
+  {e:'🍣',jp:'特上トロ',line:'寿司を蹴るなァ！'},
+  {e:'📚',jp:'教科書',line:'教科書を蹴るな、教育委員長！'},
+  {e:'🎳',jp:'ボウリングのピン',line:'ピンの方を蹴るのかよ！'},
+  {e:'🎤',jp:'マイク',line:'マイクはファンサじゃない！'},
+  {e:'💣',jp:'煙玉',line:'煙玉!? 忍べよ！'},
+  {e:'🦴',jp:'骨',line:'それ自分の骨じゃないよな！？'},
+  {e:'🍳',jp:'フライパン',line:'母ちゃん、晩ごはんは！？'},
+  {e:'🎁',jp:'プレゼント（中身は石炭）',line:'プレゼントを蹴るサンタがいるか！'},
+  {e:'🐟',jp:'魚',line:'おやつを蹴るな！'},
+  {e:'🪐',jp:'惑星',line:'それ惑星！！'},
+  {e:'🔮',jp:'水晶玉',line:'割れたら弁償だぞ！'},
+  {e:'🧤',jp:'未来のグローブ',line:'未来の俺のグローブ蹴るな！'},
+  {e:'🏆',jp:'GGKのトロフィー',line:'俺のトロフィー返せ！'}];
+const SUSHI_ZAKO={e:'🍣',jp:'お寿司',line:'へいお待ち、じゃねえ！'};
+function thingOf(b){return b&&b.skin?(b.skin==='sushi'?SUSHI_ZAKO:BOSS_THING[b.skin-1]):null;}
 function newBall(type,x,z,owner,windup){
   return{type,off:false,t:-windup,windup,state:'wind',pos:{x,y:BR,z},prev:{x,y:BR,z},v:{x:0,y:0,z:0},trail:[],spin:0,life:0,passK:false,alpha:1,
     ghost:false,phase:0,owner,rs:1,acc:false,split:false,thunder:false,pk:false,feint:false,x0:x,z0:z,y0:BR};
@@ -771,6 +827,10 @@ function mkBalls(s){
   if(s.boss&&!pk&&out.length===1&&state==='play'&&Math.random()<Math.min(0.35,0.12+team*0.03)){const b=out[0],nm=pickL(BS_A)+pickL(BS_B)+'・シュート';
     b.bossShot=nm;if(['normal','ground','curve','chip','rocket','knuckle'].includes(type))b.type='fire';b.t=-windup*1.5;b.windup=windup*1.5;
     bossShot={txt:`${TEAMS[team].boss}「${nm}ッ!!」`,t:1.4};dramaT=0;shake=Math.max(shake,6);tone(110,0.8,'sawtooth',0.2,55);crowd(0.6,0.1);}
+  if(out.length===1&&!pk&&!trip&&['normal','ground','curve','chip','rocket','knuckle','giant','grow','mini','fire','zigzag','bound','boomerang','suika','bowling','tuna'].includes(type)&&state==='play'&&!bonus){
+    if(s.boss&&BOSS_THING[team]&&Math.random()<0.33)out[0].skin=team+1;
+    else if(!s.boss&&T.name==='寿司職人FC'&&Math.random()<0.25)out[0].skin='sushi';}
+  if(out.length===1&&out[0].bossShot&&out[0].skin&&bossShot){const th=thingOf(out[0]),nm=th.jp.replace(/（.*）/,'')+'・シュート';out[0].bossShot=nm;bossShot.txt=`${T.boss}「${nm}ッ!!」`;}   /* 必殺シュートも蹴り物の名前に */
   s.state='kick';s.kicked=false;s.kickT=0;
   return out;
 }
@@ -971,6 +1031,7 @@ function doSave(b,cx,cy,seg,mode){
   const diving=K.mode==='dive'||K.mode==='fall'||K.mode==='land',lying=K.mode==='down'||K.mode==='fall'||K.mode==='rise';
   const close=Math.abs(cx-GX)>GW-0.55||cy>GH-0.4;
   b.pos={x:cx,y:cy,z:KZ};
+  {const th=thingOf(b);if(th)popText(th.jp+(mode==='catch'?'をキャッチ！':'を弾いた！'),cx,cy+1.05,KZ,'#fff',22,1.1);}   /* v6.0 */
   const hd=headPos(),face=Math.hypot(cx-hd.x,cy-hd.y)<hd.r+BR*b.rs;
   let pts=100+Math.max(0,kmh-60)*2,label='SAVE!',col='#fff',hot=saves<10?0:saves<30?1:2,line=pickL([LINES.t1,LINES.t2,LINES.t3][hot]);
   // v1.2：mode='catch'（内側の円）は必ずキャッチ、mode='parry'（外側の円だけ）は弾く
@@ -1078,6 +1139,7 @@ function startEvent(){
   ev={type,t:0,dur};comment('実況：'+EV_NAME[type]);
   if(type==='shrink')GWt=GW0*0.72;
   if(type==='bigGoal')GWt=GW0*1.22;
+  if(type==='goalwalk'||type==='shrink'||type==='bigGoal'||type==='tarai'||type==='snow'||type==='fireworks')gcamPend={key:type,t:type==='tarai'?1.4:0.9};   /* v5.8：超常現象＝背後霊のおっさんの仕業 */
   if(type==='dog'){dog={x:-6,dir:1};sfx.bark();}
   if(type==='referee')popText('審判「がんばれカード！」',0,GH+1.4,KZ,'#fff',30,1.6);
   if(type==='ufo'){const live=shooters.filter(s=>(s.state==='idle'||s.state==='run')&&!s.boss);ev.target=live.length?pickL(live):null;}
@@ -1093,10 +1155,10 @@ function startEvent(){
   if(type==='quake')shake=8;
   if(type==='bribe')bribeStart();
 }
-function endEvent(){if(!ev)return;if(ev.type==='wind')windAx=0;if(ev.type==='shrink'||ev.type==='bigGoal')GWt=GW0;if(ev.type==='dog')dog=null;ev=null;}
+function endEvent(){if(!ev)return;if(ev.type==='blackout')ghostDid('blackout');if(ev.type==='wind')windAx=0;if(ev.type==='shrink'||ev.type==='bigGoal')GWt=GW0;if(ev.type==='dog')dog=null;ev=null;}
 function dropTarai(){if(tarai)return;tarai={x:clamp(K.c.x+K.vx*0.5,-4,4),y:5.2,vy:0,ph:'warn',t:0};}
 function updEvents(dt){
-  if(state==='play'&&team>=1&&!bonus){evT-=dt;if(evT<=0&&!ev){startEvent();evT=rand(14,22);}}
+  if(state==='play'&&team>=1&&!bonus&&!GCUT){evT-=dt;if(evT<=0&&!ev){startEvent();evT=rand(14,22);}}
   if(state==='play'&&TEAMS[team].tarai&&!bonus){taraiT-=dt;if(taraiT<=0){dropTarai();taraiT=rand(6,9);}}
   if(ev){ev.t+=dt;
     if(ev.type==='goalwalk'){const e=Math.min(1,ev.t/1,(ev.dur-ev.t)/1);GX=Math.sin(ev.t*1.3)*1.6*Math.max(0,e);}
@@ -1307,7 +1369,7 @@ function update(dt){
   for(const t of texts){t.life-=dt;t.sy-=dt*40;}
   texts=texts.filter(t=>t.life>0);
   netB.a*=Math.pow(0.1,dt);
-  say.t=Math.max(0,say.t-dt);ticker.t=Math.max(0,ticker.t-dt);if(GCUT){GCUT.t+=dt;if(GCUT.t>=GCUT.dur)GCUT=null;}else{teamBanner=Math.max(0,teamBanner-dt);bossBanner=Math.max(0,bossBanner-dt);}   // v3.4：カットインが終わってから帯（チーム名・BOSS登場）
+  say.t=Math.max(0,say.t-dt);ticker.t=Math.max(0,ticker.t-dt);if(GCUT){GCUT.t+=dt;if(GCUT.cl!==undefined){GCUT.cl-=dt;if(GCUT.cl<=0)GCUT=null;}}else{teamBanner=Math.max(0,teamBanner-dt);bossBanner=Math.max(0,bossBanner-dt);}   // v3.4：カットインが終わってから帯（チーム名・BOSS登場）
 }
 function updBall(b,dt){
   b.prev={x:b.pos.x,y:b.pos.y,z:b.pos.z};b.life+=dt;
@@ -1320,9 +1382,10 @@ function updBall(b,dt){
       if(b.owner){b.owner.kicked=true;b.owner.kickT=0;}
       if(b.bossShot){dramaT=0.55;shake=Math.max(shake,10);noise(0.3,1,200,0.6,'lowpass');}
       if(!b.ghost){enemyKickSfx(b.x0);dust(b.x0,0.05,b.z0,10,'180,220,150');
+        {const th=thingOf(b);if(th&&state==='play'){popText(th.jp+'!?',b.x0,2.4,b.z0,'#fff',28,1.2);say.t=0;ggkSay(th.line,1);}}
         if(state==='play'){
-          if(CALLOUT[b.type]){popText(CALLOUT[b.type],b.x0,1.9,b.z0,'#'+((TYPE_COL[b.type]||'255,255,255').split(',').map(v=>(+v).toString(16).padStart(2,'0')).join('')),32,1.3);if(LINES[b.type])ggkSay(pickL(LINES[b.type]),1);}
-          else if(Math.random()<0.35)popText(pickL(TEAMS[team].lines),b.x0,2.6,b.z0+0.7,'#fff',18,1.0);
+          if(CALLOUT[b.type]&&!b.skin){popText(CALLOUT[b.type],b.x0,1.9,b.z0,'#'+((TYPE_COL[b.type]||'255,255,255').split(',').map(v=>(+v).toString(16).padStart(2,'0')).join('')),32,1.3);if(LINES[b.type])ggkSay(pickL(LINES[b.type]),1);}
+          else if(!b.skin&&Math.random()<0.35)popText(pickL(TEAMS[team].lines),b.x0,2.6,b.z0+0.7,'#fff',18,1.0);
         }}}
     return;
   }
@@ -1392,12 +1455,10 @@ function updBall(b,dt){
       const v=anaVel(b,b.t);
       if(cy<GH+0.12+R&&Math.abs(ax-(GW+0.06))<0.06+R){
         b.state='free';b.pos={x:cx,y:cy,z:0.05};b.v={x:-sgn(gx)*Math.abs(v.x)*0.4-sgn(gx)*rand(1,3),y:v.y*0.5+rand(0,2),z:Math.abs(v.z)*0.45};
-        sfx.post();shake=Math.max(shake,6);sparks(cx,cy,0,10,'255,240,200');popText('ポスト！',cx,cy+0.4,0,'#fd8',32,1);postFace={side:sgn(gx),t:1.6};
-        popText(pickL(['ポスト先輩「任せとけ」','ポスト先輩「ここは通さん」','ポスト先輩「貸しだぞ」']),cx,cy+0.9,0,'#fff',20,1.3);
+        sfx.post();shake=Math.max(shake,6);sparks(cx,cy,0,10,'255,240,200');popText('ポスト！',cx,cy+0.4,0,'#fd8',32,1);if(state==='play')ghostDid('post');   /* v5.8：ポスト先輩（しゃべるポスト）は廃止→おっさんの仕業 */
       }else if(ax<GW+0.12&&Math.abs(cy-(GH+0.06))<0.06+R){
         b.state='free';b.pos={x:cx,y:cy,z:0.05};b.v={x:v.x*0.4,y:Math.abs(v.y)*0.4+rand(1,3),z:Math.abs(v.z)*0.45};
-        sfx.post();shake=Math.max(shake,6);sparks(cx,cy,0,10,'255,240,200');popText('バー！',cx,cy+0.4,0,'#fd8',32,1);
-        popText(pickL(['バー先輩「上は任せろ」','バー先輩「危なかったな」']),cx,cy+0.9,0,'#fff',20,1.3);
+        sfx.post();shake=Math.max(shake,6);sparks(cx,cy,0,10,'255,240,200');popText('バー！',cx,cy+0.4,0,'#fd8',32,1);if(state==='play')ghostDid('bar');
       }else if(ax<GW&&cy<GH){
         if(state==='play'){if(!ossanSave(b,cx,cy))goal(b);}else b.state='net';
       }else{
@@ -1499,12 +1560,14 @@ function drawShadow(b){
   if(h>0.25&&(b.state==='fly'||b.state==='out')&&visA(b)>=1){const q=P(b.pos.x,b.pos.y,b.pos.z);g.strokeStyle=`rgba(255,255,255,${0.28*b.alpha})`;g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(p[0],p[1]);g.stroke();g.setLineDash([]);}
 }
 // ボール（球種ごとに見た目が違う）
-function drawBallAt(x,y,z,spin,alpha,rs,type,dir){
+function drawBallAt(x,y,z,spin,alpha,rs,type,dir,thing){
   const p=P(x,y,z),r=Math.max(2.5,BR*p[2]*(1+clamp((z-1.5)/14,0,1)*1.3))*(rs||1),X=p[0],Y=p[1];
   g.globalAlpha=alpha;type=type||'normal';
   if(type==='unko'){drawPoopAt(X,Y+r*0.1,r*1.15,spin*0.15);g.globalAlpha=1;return;}
   if(type==='golden'){const gl=g.createRadialGradient(X,Y,r*0.5,X,Y,r*2.4);gl.addColorStop(0,'rgba(255,215,0,0.5)');gl.addColorStop(1,'rgba(255,215,0,0)');g.fillStyle=gl;g.beginPath();g.arc(X,Y,r*2.4,0,Math.PI*2);g.fill();}
   if(type==='fire'){const gl=g.createRadialGradient(X,Y,r*0.4,X,Y,r*2.2);gl.addColorStop(0,'rgba(255,170,50,0.65)');gl.addColorStop(0.5,'rgba(255,90,20,0.3)');gl.addColorStop(1,'rgba(255,60,0,0)');g.fillStyle=gl;g.beginPath();g.arc(X,Y,r*2.2,0,Math.PI*2);g.fill();}
+  if(thing){const gl=g.createRadialGradient(X,Y,r*0.3,X,Y,r*1.9);gl.addColorStop(0,'rgba(255,255,255,0.55)');gl.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gl;g.beginPath();g.arc(X,Y,r*1.9,0,Math.PI*2);g.fill();   /* v6.0：ボスの蹴り物（白い光で背景から浮かせる） */
+    g.save();g.translate(X,Y);g.rotate(spin*0.12);g.font=`${Math.max(12,r*2.3)}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(thing.e,0,r*0.08);g.restore();g.globalAlpha=1;return;}
   if(type==='golden')drawSoccer(X,Y,r,spin*0.35,'#ffd24a','#8a6400');
   else if(type==='fire')drawSoccer(X,Y,r,spin*0.35,'#ffe0b0','#7a2200');
   else drawSoccer(X,Y,r,spin*0.35,'#f4f6f8','#1b1d22');
@@ -1521,14 +1584,14 @@ function drawBall(b,inKeeper){
     g.strokeStyle=`rgba(255,${Math.round(lerp(240,80,clamp(u,0,1)))},60,0.95)`;g.lineWidth=Math.max(1.5,0.08*p[2]);
     g.beginPath();for(let i=0;i<=24;i++){const a=i/24*Math.PI*2,q=P(b.x0+Math.cos(a)*R,0,b.z0+Math.sin(a)*R);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);}g.stroke();
     if(!b.ghost){g.fillStyle='#ff5';g.font=`900 ${Math.max(14,0.9*p[2])}px ${FONT}`;g.textAlign='center';g.fillText('!',p[0],p[1]-1.2*p[2]);}
-    drawBallAt(b.x0,BR*b.rs,b.z0,0,1,b.rs,b.type);return;
+    drawBallAt(b.x0,BR*b.rs,b.z0,0,1,b.rs,b.type,0,thingOf(b));return;
   }
   const col=TYPE_COL[b.type]||'255,255,255',va=visA(b),al=b.alpha*va;
   if(b.state==='hover'||b.state==='warp'){
     const p=P(b.pos.x,b.pos.y,b.pos.z),r=BR*p[2]*(2.2+0.6*Math.sin(time*30));
     if(b.state==='warp'){g.strokeStyle='rgba(190,120,255,0.9)';g.lineWidth=3;for(const Q of [b.S,b.P2]){const q=P(Q.x,Q.y,Q.z);g.beginPath();g.ellipse(q[0],q[1],0.5*q[2],0.7*q[2],0,0,Math.PI*2);g.stroke();}return;}
     g.fillStyle='rgba(255,170,40,0.35)';g.beginPath();g.arc(p[0],p[1],r,0,Math.PI*2);g.fill();
-    drawBallAt(b.pos.x+rand(-0.02,0.02),b.pos.y+rand(-0.02,0.02),b.pos.z,b.spin,1,b.rs,b.type);return;
+    drawBallAt(b.pos.x+rand(-0.02,0.02),b.pos.y+rand(-0.02,0.02),b.pos.z,b.spin,1,b.rs,b.type,0,thingOf(b));return;
   }
   if(b.bolt&&b.bolt.t>0){const a=P(b.bolt.x1,b.bolt.y1,b.bolt.z1),c=P(b.bolt.x2,b.bolt.y2,b.bolt.z2);g.strokeStyle='rgba(255,255,120,0.9)';g.lineWidth=3;g.beginPath();g.moveTo(a[0],a[1]);
     for(let i=1;i<6;i++){g.lineTo(lerp(a[0],c[0],i/6)+(i%2?8:-8),lerp(a[1],c[1],i/6)+(i%2?-10:10));}g.lineTo(c[0],c[1]);g.stroke();}
@@ -1542,7 +1605,7 @@ function drawBall(b,inKeeper){
       if(i===b.trail.length-1)dir=Math.atan2(c[1]-a[1],c[0]-a[0]);
     }
   }
-  drawBallAt(b.pos.x,b.pos.y,b.pos.z,b.spin,Math.max(0,al),b.rs,b.type,dir);
+  drawBallAt(b.pos.x,b.pos.y,b.pos.z,b.spin,Math.max(0,al),b.rs,b.type,dir,thingOf(b));
 }
 function visA(b){
   if(b.type==='vanish'&&b.state==='fly'){const f=b.t/b.T;if(f>0.25&&f<0.82)return f<0.3?1-(f-0.25)/0.05*0.95:f>0.77?0.05+(f-0.77)/0.05*0.95:0.05;}
@@ -2203,7 +2266,7 @@ const GCUT_LINES=[   // [チーム登場のつぶやき, 表情, ボス登場の
  ['でかい…いや、俺の器の方がでかい！','fire','横綱…ちゃんこ一杯で手を打たないか','sweat'],
  ['速い奴には…速く祈る！','sweat','溶接科…火花より熱い男、それが俺だ！','fire'],
  ['曲がる球か…俺の人生ほどじゃねえ','fire','大将…今日のおすすめは無失点で頼む','smug'],
- ['話が長い相手か…寝るなよ、俺','smug','委員長…俺、宿題はやってきました！','shock'],
+ ['全校集会の度に長話で貧血にされた借りを、ここで返す！','fire','委員長…俺、宿題はやってきました！','shock'],
  ['俺はピンじゃねえ…GGKだ！','fire','パーフェクト田中…俺の前で300点は出させねえ','fire'],
  ['ファンサされたら…止められる自信がない','shock','ゆめぴょん…いや、推しでも止める！','fire'],
  ['分身？ 俺の心の中にも三人いる','smug','影丸…見えない球は、心の目で見る！','fire'],
@@ -2260,7 +2323,7 @@ function drawGGKPortrait(x,y,w,h,ex){
 }
 function drawGGKCut(){
   if(!GCUT||state!=='play')return;
-  const t=GCUT.t,d=GCUT.dur,p=Math.min(1,t/0.2,Math.max(0,(d-t)/0.25)),ez=1-Math.pow(1-p,3);
+  const t=GCUT.t,p=Math.min(1,t/0.2,GCUT.cl!==undefined?Math.max(0,GCUT.cl/0.25):1),ez=1-Math.pow(1-p,3);
   const st=gcutStep(),EX=st?st.ex:GCUT.ex,CT=st?st.txt:GCUT.txt,BOSS=!!(st&&st.who==='b');   // v3.8：ボスとの交渉は1本の帯の中でセリフが入れ替わる
   const bh=H*0.34,by=H*0.56-bh/2,ph=H*0.56,img=GCUT_IMG[EX],pw=img?ph*img.width/img.height:ph*0.82,sl=H*0.035;
   g.save();
@@ -2279,6 +2342,8 @@ function drawGGKCut(){
   let fs=Math.max(16,Math.min(bh*0.2,W*0.045)),L;
   for(;;){g.font=`900 ${fs}px ${FONT}`;L=wrapJP('「'+CT+'」',maxW);if(L.length<=2||fs<=14)break;fs-=2;}
   L.forEach((l,i)=>txt(l,tx,by+bh*0.14+ns*1.5+fs*0.9+i*fs*1.25,fs,BOSS?'#ffc0b0':EX==='fire'?'#ffe14d':'#fff','left'));
+  if(t>=0.35&&GCUT.cl===undefined){const last=!GCUT.steps||(GCUT.si||0)>=GCUT.steps.length-1,hs=Math.max(12,bh*0.075);g.globalAlpha=0.55+0.45*Math.abs(Math.sin(time*4));   /* 次へ の案内 */
+    txt((TOUCH?'タップ':'クリック')+(last?'で閉じる ▼':'で次へ ▼'),W-W*0.03,by+bh-hs*0.9,hs,'#c8f02c','right');g.globalAlpha=1;}
   g.restore();
 }// ---------- v3.8 「周りだけがどんどんバカになる」パック（演出だけ。キーパーの操作・判定には一切影響しない） ----------
 // ⑦吹っ飛んだ敵のその後 ⑧ボスの交渉 ⑨無能な敵監督 ⑩どうでもいい世界記録 ⑪勝手なGGKグッズ広告 ⑫顔面損害額 ⑬⑮実況と解説の崩壊
@@ -2344,7 +2409,11 @@ function bossIntro(){
 }
 function ggkDialog(lines){const steps=lines.map(l=>({who:l[0],txt:l[1],ex:l[2],d:l[0]==='b'?1.25:0.95}));
   ggkCut(steps[0].txt,steps[0].ex,steps.reduce((a,s)=>a+s.d,0)+0.3);GCUT.steps=steps;}
-function gcutStep(){if(!GCUT||!GCUT.steps)return null;let acc=0;for(const s of GCUT.steps){if(GCUT.t<acc+s.d)return s;acc+=s.d;}return GCUT.steps[GCUT.steps.length-1];}
+function gcutStep(){if(!GCUT||!GCUT.steps)return null;return GCUT.steps[Math.min(GCUT.si||0,GCUT.steps.length-1)];}
+/* v6.1：GGKのカットインは勝手に進まない。クリック／タップ／Space・Enterで次のセリフ、最後のセリフで閉じる */
+function gcutNext(){if(!GCUT||GCUT.cl!==undefined)return true;if(GCUT.t<0.35)return true;
+  if(GCUT.steps&&(GCUT.si||0)<GCUT.steps.length-1){GCUT.si=(GCUT.si||0)+1;GCUT.st=GCUT.t;tone(900,0.05,'square',0.04);return true;}
+  GCUT.cl=0.25;tone(700,0.05,'square',0.04);return true;}
 // ボス撃破：監督は寝たふり。地球防衛軍モードなら地球が救われる
 function gagBossKO(){
   if(coach){coach.mode='sleep';coach.done=true;coach.bub='Zzz…（寝たふり）';coach.bubT=3;}
@@ -2514,7 +2583,7 @@ function drawThrowGauge(){
 // ---------- v4.4 ボーナス面（3チームごと・ゴリラはここにだけ出る）。失点してもゲームオーバーにならない。ごほうびは使えない券 ----------
 // ①ウンコ大会：ゴリラがボールとウンコを交互に混ぜて投げる。ボールはキャッチして投げ返す（当たれば+2）、キャッチ+1。ウンコは弾くか見送る（つかむと-1）
 // ②崖っぷちゴリラ：ゴリラの後ろは崖。剛速返球（92%以上）を当てるとゴリラが後ろに押される。6回で崖から落ちれば成功
-const BONUS_DEF={unko:{name:'ウンコ大会',rule:'ボールだけキャッチして投げ返せ！ ウンコは弾け！',dur:30},cliff:{name:'崖っぷちゴリラ',rule:'剛速返球（輪が満タンの瞬間）でゴリラを崖から押し出せ！',dur:45}};
+const BONUS_DEF={unko:{name:'ウンコ大会',rule:'ボールだけキャッチして投げ返せ！ ウンコは弾け！',rule2:'8pt以上でクリア　キャッチ+1／ゴリラに命中+2／ウンコをつかむ-1',dur:30},cliff:{name:'崖っぷちゴリラ',rule:'剛速返球（輪が満タンの瞬間）でゴリラを崖から押し出せ！',dur:45}};
 const CLIFF_Z=18,CLIFF_PUSH=1.55,CLIFF_G0=8.8;   /* 6回押すと崖（8.8+1.55*6=18.1） */
 const LOOT=['カーブ商店街 コロッケ半額券','幼稚園FC 給食お食事券','河川敷FC 源さんの肩たたき券','農業高校 規格外野菜つめ放題券','相撲部屋 ちゃんこ味見券（一口）','寿司職人FC ガリ食べ放題券',
   '校長先生会 朝礼スキップ券（無効）','ボウリング同好会 ガター1回無料券','アイドル部 握手券（遠くから）','忍者学園 ゴム手裏剣','母ちゃんズ 肩もみ10秒券','動物園FC ペンギン見学券（ガラス越し）',
@@ -2556,14 +2625,20 @@ function updBonus(dt){
   if(left<=0)finishBonus(B.kind==='unko'?B.pts>=8:false);
 }
 // ボーナス中のセーブ（記録のセーブ数には数えない）
+/* v5.9：ウンコ大会のクリアライン（8pt）を越えた／割った瞬間を見た目と音で知らせる */
+const UNKO_CLEAR=8,UNKO_BIG=14,UNKO_MAX=16;
+function unkoCheck(){const B=bonus;if(!B||B.kind!=='unko'||B.ph!=='play')return;
+  const on=B.pts>=UNKO_CLEAR;if(on&&!B.cleared){B.cleared=true;B.clrFx=1.2;bigShout={txt:'クリアライン突破!!',t:1.3,col:'#7aff8a'};tone(660,0.12,'square',0.12);tone(880,0.2,'square',0.12,null,0.1);}
+  else if(!on&&B.cleared){B.cleared=false;B.clrFx=-1.2;bigShout={txt:'ライン割れ！',t:1.1,col:'#ff8a5a'};tone(300,0.25,'sawtooth',0.12,150);}
+  if(B.pts>=UNKO_BIG&&!B.bigDone){B.bigDone=true;popText('大成功ライン！',0,GH+1.0,KZ,'#ffd23a',36,1.2);}}
 function bonusSave(b,cx,cy,mode){
   const B=bonus;if(!B)return false;b.pos={x:cx,y:cy,z:KZ};
   if(b.type==='unko'){
-    if(mode==='catch'){B.pts=Math.max(0,B.pts-1);B.unkoGrab++;b.state='gone';popText('ウンコつかんだ… -1',cx,cy+0.5,KZ,'#c89050',30,1.1);ggkSay(pickL(['くっせええええ！！','手が…手がァァ！','なんで俺がこんな目に…！']),2);noise(0.2,0.6,500,0.8);tone(90,0.3,'sawtooth',0.15,50);}
+    if(mode==='catch'){B.pts=Math.max(0,B.pts-1);B.unkoGrab++;b.state='gone';popText('ウンコつかんだ… -1',cx,cy+0.5,KZ,'#c89050',30,1.1);ggkSay(pickL(['くっせええええ！！','手が…手がァァ！','なんで俺がこんな目に…！']),2);noise(0.2,0.6,500,0.8);tone(90,0.3,'sawtooth',0.15,50);unkoCheck();}
     else{b.state='free';b.v={x:(cx-K.c.x)*2+rand(-2,2),y:rand(2,4),z:rand(2,4)};popText('ウンコ回避！',cx,cy+0.5,KZ,'#9f9',26,0.9);sfx.save(12);}
     return true;}
   if(mode==='catch'){if(K.mode==='dive'){K.diveSaved=true;K.mode='rise';K.t=0;K.ph0={x:K.c.x,y:K.c.y,a:K.ang};K.quick=true;}
-    b.state='caught';b.life=0;b.gauge={pw:null,pressed:false};b.cTo=B.G;b.owner=B.G;B.catches++;if(B.kind==='unko')B.pts++;
+    b.state='caught';b.life=0;b.gauge={pw:null,pressed:false};b.cTo=B.G;b.owner=B.G;B.catches++;if(B.kind==='unko'){B.pts++;unkoCheck();}
     popText(B.kind==='unko'?'キャッチ！ +1':'キャッチ！',cx,cy+0.5,KZ,'#9ff',30,0.9);sfx.catch();hitStop=0.05;shake=Math.max(shake,3);}
   else{b.state='free';b.v={x:(cx-K.c.x)*2.5+rand(-3,3),y:rand(2,5),z:rand(2,4)};popText(holding()?'ボテボテ…':'弾いた！',cx,cy+0.5,KZ,'#ffe9a0',26,0.8);sfx.save(14);}
   return true;
@@ -2572,7 +2647,7 @@ function bonusSave(b,cx,cy,mode){
 function bonusHit(b){
   const B=bonus,G=B.G;b.state='free';b.v={x:rand(-3,3),y:rand(3,5),z:rand(1,3)};b.life=0;
   if(B.ph!=='play')return;
-  if(B.kind==='unko'){B.pts+=2;B.hits++;G.hit=0.45;popText('ゴリラに命中！ +2',G.x,3.6,G.z,'#ffd23a',30,1.0);tone(300,0.12,'square',0.15,150);shake=Math.max(shake,4);return;}
+  if(B.kind==='unko'){B.pts+=2;B.hits++;unkoCheck();G.hit=0.45;popText('ゴリラに命中！ +2',G.x,3.6,G.z,'#ffd23a',30,1.0);tone(300,0.12,'square',0.15,150);shake=Math.max(shake,4);return;}
   if((b.pw||0)>=0.92){B.push++;B.tz+=CLIFF_PUSH;G.hit=0.5;shake=Math.max(shake,10);hitStop=0.08;tone(120,0.35,'sawtooth',0.2,60);sparks(G.x,1.6,G.z,24,'255,200,80',0.07);
     popText(`ウホッ!? 押された！（${B.push}）`,G.x,3.8,G.z,'#ff9a3a',32,1.1);comment(pickL(['実況：押してる！押してるぞGGK！','実況：ゴリラ、じりじり崖に追い詰められる！','解説：球威だけでゴリラを動かしてますね。']));}
   else{popText('ウホ（効かない）',G.x,3.6,G.z,'#ddd',26,0.9);ggkSay(pickL(['満タンで投げないとダメか…！','もっと強く…！']),1);}
@@ -2674,12 +2749,26 @@ function drawBonusWorld(items){
   items.push({z:G.z,f:()=>{if(G.ko&&B.kind==='cliff'){g.save();g.beginPath();g.rect(0,0,W,P(0,0,CLIFF_Z)[1]);g.clip();drawGorilla(G);g.restore();}else drawGorilla(G);
     if(G.hit>0){const p=P(G.x,2.8,G.z);txt('ウホッ!!',p[0],p[1],Math.max(16,0.5*p[2]),'#fff');}}});
 }
+/* v5.9：ウンコ大会のpt メーター。8pt のクリアラインと券の枚数ライン（3／8／14）が見える */
+function drawUnkoMeter(x,y,w,sm){
+  const B=bonus,h=Math.max(12,18*sm),r=clamp(B.pts/UNKO_MAX,0,1),ok=B.pts>=UNKO_CLEAR;
+  if(B.clrFx){B.clrFx=B.clrFx>0?Math.max(0,B.clrFx-1/60):Math.min(0,B.clrFx+1/60);}
+  txt(ok?'クリアライン突破中！ ウンコはつかむな':'あと '+(UNKO_CLEAR-B.pts)+'pt でクリア',x,y,Math.max(13,19*sm),ok?'#7aff8a':'#fff','left');
+  const by=y+Math.max(12,18*sm);
+  lifeBar(x,by,w,h,r,ok?'#5ef07a':'#ffb030');
+  for(const [v,lab,c] of [[3,'券1枚','#fff'],[UNKO_CLEAR,'クリア','#7aff8a'],[UNKO_BIG,'大成功','#ffd23a']]){const tx=x+w*v/UNKO_MAX,big=v===UNKO_CLEAR;
+    g.fillStyle=big?'#fff':'rgba(255,255,255,0.8)';g.fillRect(tx-(big?2:1),by-(big?6:3),big?4:2,h+(big?12:6));
+    txt(lab,tx,by+h+Math.max(10,13*sm),Math.max(10,(big?15:12)*sm),c,'center');}
+  txt(B.pts+'pt',x+w+10,by+h/2,Math.max(14,22*sm),ok?'#7aff8a':'#ffd23a','left');
+  if(B.clrFx>0){g.globalAlpha=clamp(B.clrFx,0,1);g.strokeStyle='#7aff8a';g.lineWidth=4;g.strokeRect(x-6,by-6,w+12,h+12);g.globalAlpha=1;}
+}
 function drawBonusHUD(){
   const B=bonus;if(!B||state!=='play')return;const sm=(W<600||H<500)?0.7:1,D=BONUS_DEF[B.kind];
   if(B.ph==='intro'&&!GCUT){const s=Math.min(W/900,H/600,1.4);g.fillStyle='rgba(60,30,0,0.6)';g.fillRect(0,H*0.34,W,120*s);
-    txt('BONUS STAGE　'+D.name,W/2,H*0.34+40*s,44*s,'#ffd23a');txt(D.rule,W/2,H*0.34+88*s,Math.min(22*s,W*0.9/D.rule.length*1.6),'#fff');}
+    txt('BONUS STAGE　'+D.name,W/2,H*0.34+40*s,44*s,'#ffd23a');txt(D.rule,W/2,H*0.34+88*s,Math.min(22*s,W*0.9/D.rule.length*1.6),'#fff');
+    if(D.rule2){g.fillStyle='rgba(60,30,0,0.6)';g.fillRect(0,H*0.34+120*s,W,34*s);txt(D.rule2,W/2,H*0.34+136*s,Math.min(19*s,W*0.92/D.rule2.length*1.7),'#7aff8a');}}
   if(B.ph==='play'){const left=Math.max(0,D.dur-B.t);txt('残り '+left.toFixed(1)+' 秒',20,176*sm,26*sm,left<5?'#ff7a5a':'#fff','left');
-    if(B.kind==='unko')txt('ボーナスpt '+B.pts+'（8で成功）',20,208*sm,18*sm,'#ffd23a','left');
+    if(B.kind==='unko')drawUnkoMeter(20,212*sm,Math.min(300,W*0.34),sm);
     else{let s='';for(let i=0;i<6;i++)s+=i<B.push?'■':'□';txt('崖まで '+s,20,208*sm,20*sm,'#ffb36b','left');}}
   if(B.ph==='result'&&B.res){const s=Math.min(W/900,H/600,1.4),R=B.res,h=(110+R.got.length*30)*s,y=H*0.3;
     if(B.resT>(R.win&&B.kind==='cliff'?3.6:4.0))return;   /* 崖落ちを見せてから結果 */
@@ -2906,6 +2995,7 @@ cv.addEventListener('pointerdown',e=>{
   if(state==='title'||(state==='over'&&overT>1.8)){setPtr(e);if(e.shiftKey){openDev();return;}
     {const r=cv.getBoundingClientRect(),b=stageBtn();if(b&&inR(b,e.clientX-r.left,e.clientY-r.top)){openStage();return;}}startHold={t:performance.now()};return;}   // 離した時に開始／長押しで開発者モード
   if(state==='over')return;
+  if(state==='play'&&GCUT){gcutNext();return;}   /* v6.1：カットイン中のクリック／タップは「次へ」（ダイブしない） */
   if(state==='play'&&gaugePress())return;   /* v4.1：ボールを持っている＝クリック／タップはどこでも返球（ダイブしない） */
   const ox=ptr.x,oy=ptr.y;setPtr(e);
   if(e.pointerType==='touch'&&Math.hypot(ptr.x-K.c.x,ptr.y-1.2)<1.1)return;
@@ -2920,7 +3010,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyS'&&stageBtn()){openStage();return;}
   if(e.code==='Space'||e.code==='Enter'){e.preventDefault();
     if((state==='title'||(state==='over'&&overT>1.8))&&e.shiftKey){openDev();return;}
-    if(state==='title')start();else if(state==='over'){if(overT>1.8)retry();}else if(!gaugePress())dive();}
+    if(state==='title')start();else if(state==='over'){if(overT>1.8)retry();}else if(state==='play'&&GCUT)gcutNext();else if(!gaugePress())dive();}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
 // iPhone Safari は touchend でないと音が鳴らない端末があるので念のため
