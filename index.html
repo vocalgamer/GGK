@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v8.7';
+const VERSION='v8.9';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -556,6 +556,16 @@ function ghostLines(){
     [['o','スタンドちゃうで。おっさんや',2.4],['g','まだ何も言ってない！',2.0]]]);
 }
 let lateUI=[];
+/* v8.9：会話・登場・カットインは画面下部（ドック）にまとめる。下から ①GGKの吹き出し ②実況・守護神などの会話 ③登場の帯。敵のつぶやき・悲鳴は例外（頭の上） */
+function dockSm(){return (W<600||H<500)?0.92:1;}
+function dockTalkY(){const sm=dockSm();return H-22-92*sm;}   // ②の上端（高さ 30.4*sm）
+function dockBanB(){return dockTalkY()-6;}                     // ③の下端
+function ghostBubNow(){if(state!=='play'||GCUT)return null;if(gcam&&gcam.bub)return gcam.bub;if(inv&&inv.type==='ossan'&&inv.bub)return inv.bub;return null;}
+function drawDockLine(name,txtS,nameBg,nameCol,col,a){const sm=dockSm(),fs0=16*sm,y=dockTalkY(),h=fs0*1.9;g.globalAlpha=a;
+  g.font=`900 ${fs0}px ${FONT}`;const nw=name?g.measureText(name).width+fs0:0,room=W-32-nw-24;let fs=fs0;const tw0=g.measureText(txtS).width;if(tw0>room)fs=fs0*room/tw0;g.font=`900 ${fs}px ${FONT}`;const tw=g.measureText(txtS).width;
+  g.fillStyle='rgba(10,20,60,0.88)';g.fillRect(16,y,nw+tw+24,h);
+  if(name){g.fillStyle=nameBg;g.fillRect(16,y,nw,h);txt(name,16+nw/2,y+h/2,fs0*0.9,nameCol,'center',false);}else{g.fillStyle='#ffd23a';g.fillRect(16,y,5,h);}
+  txt(txtS,16+nw+12,y+h/2,fs,col,'left',false);g.globalAlpha=1;}
 function drawOssan(I){
   if(I.alpha<=0.01)return;
   let x=I.x,y=I.y,z=KZ-0.3;
@@ -577,9 +587,7 @@ function drawOssan(I){
   g.fillStyle='#fff';g.strokeStyle='#9ab';g.lineWidth=Math.max(1,hr*0.05);g.beginPath();g.moveTo(X-hr*0.32,hy-hr*0.62);g.lineTo(X+hr*0.32,hy-hr*0.62);g.lineTo(X,hy-hr*1.08);g.closePath();g.fill();g.stroke();   /* 三角の天冠 */
   g.restore();
   g.globalAlpha=I.alpha;txt(I.used?'（満足）':'守護神（背後霊）',X,hy-hr*2.4,Math.max(10,0.16*S),'#bfe6ff');g.globalAlpha=1;
-  if(I.bub&&state==='play')lateUI.push(()=>{const fs=Math.max(12,Math.min(18,0.2*S))*(PH?1.2:1);g.font=`900 ${fs}px ${FONT}`;const tw=g.measureText(I.bub.txt).width,bx=clamp(X+0.4*S,4,W-tw-16),bb=clamp(hy-hr*2.4-fs*2.4,4,H-fs*2);   /* v7.8：吹き出しはHUDより手前に描く（スマホで「熱血」表示に隠れていた） */
-    g.globalAlpha=clamp(I.bub.t/0.2,0,1);g.fillStyle='rgba(235,246,255,0.95)';g.fillRect(bx,bb,tw+12,fs*1.5);g.strokeStyle='#5a7a9a';g.lineWidth=1.5;g.strokeRect(bx,bb,tw+12,fs*1.5);
-    txt(I.bub.txt,bx+6+tw/2,bb+fs*0.75,fs,'#223','center',false);g.globalAlpha=1;});
+  if(I.bub&&state==='play'&&!GCUT){const B=I.bub;lateUI.push(()=>drawDockLine('守護神',B.txt,'#bfe6ff','#123',"#e8f4ff",clamp(B.t/0.2,0,1)));}   /* v8.9：守護神のセリフも画面下部 */
 }
 function drawInvWorld(items){
   if(inv&&inv.type==='gorilla')items.push({z:inv.z,f:()=>drawGorilla(inv)});
@@ -658,12 +666,12 @@ function drawHajikeHUD(){
     txt('スコア×'+(1+Math.min(combo-1,20)*0.1*(fever>0?2:1)).toFixed(1),W-20,y+34*sm,18*sm,'#fff','right');
     g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(W-20-120*sm,y+50*sm,120*sm,5*sm);g.fillStyle='#7affea';g.fillRect(W-20-120*sm,y+50*sm,120*sm*Math.max(0,comboT)/6,5*sm);}
   // ボスの必殺シュート名
-  if(bossShot&&state==='play'){const u=1-bossShot.t/1.4,x=W/2+(u<0.15?(1-u/0.15)*W:0),by=H*0.72;   // ゴールより下の帯に出す（シュートが見えるように）
-    g.fillStyle='rgba(120,0,0,0.75)';g.beginPath();g.moveTo(0,by+H*0.02);g.lineTo(W,by-H*0.01);g.lineTo(W,by-H*0.01+60*s);g.lineTo(0,by+H*0.02+60*s);g.fill();
-    txt(bossShot.txt,x,by+H*0.005+30*s,Math.min(46*s,W*0.9/Math.max(8,bossShot.txt.length)*1.7),'#ffe14d');}
+  if(bossShot&&state==='play'){const u=1-bossShot.t/1.4,x=W/2+(u<0.15?(1-u/0.15)*W:0),bh=Math.max(40,52*s),by=dockBanB()-bh;   /* v8.9：ボスの必殺シュートの名乗りも画面下部 */
+    g.fillStyle='rgba(120,0,0,0.8)';g.fillRect(0,by,W,bh);
+    twTxt(bossShot.txt,x,by+bh/2,bh*0.62,'#ffe14d',W*0.92);}
   // でかい叫び
   if(bigShout){const a=clamp(bigShout.t/0.3,0,1),sc=1+Math.max(0,bigShout.t-(bigShout.max||bigShout.t))*0+(bigShout.t>1.0?(bigShout.t-1.0)*1.5:0);
-    g.globalAlpha=a;txt(bigShout.txt,W/2,bigShout.low?H*0.78:H*0.44,Math.min((bigShout.low?48:72)*s*sc,W*0.95/Math.max(4,bigShout.txt.length)*1.8),bigShout.col||'#fff');g.globalAlpha=1;}   // コンボ等はゴールより下（球が通らない所）に出す
+    g.globalAlpha=a;txt(bigShout.txt,W/2,bigShout.low?H*0.7:H*0.44,Math.min((bigShout.low?48:72)*s*sc,W*0.95/Math.max(4,bigShout.txt.length)*1.8),bigShout.col||'#fff');g.globalAlpha=1;}   // コンボ等はゴールより下（球が通らない所）に出す
   // 紙吹雪
   for(const c of confetti){g.save();g.translate(c.x,c.y);g.rotate(c.r);g.globalAlpha=Math.min(1,c.life);g.fillStyle=c.c;g.fillRect(-c.w/2,-c.w*0.3,c.w,c.w*0.6*Math.abs(Math.cos(c.r*1.7))+1);g.restore();}
   g.globalAlpha=1;
@@ -966,7 +974,7 @@ KAISETSU.push('解説：マグロは本来、海にいるものです。','解�
   '解説：ボールが来たら止める。基本ですね。','解説：GGKのGって何のGなんでしょうね。','解説：実は私、ボール恐怖症でして。','解説：今日は帰りに焼肉です。',
   '解説：あれはもはやキーパーではなく、壁ですね。','解説：月まで蹴られるとは思いませんでした。','解説：ネコは蹴ってはいけません。');
 const INNER=['（腰が…）','（今日の晩ごはん何だろう）','（母ちゃん見てるかな）','（ボールって丸いな）','（明日バイトだ…）','（実は高いところが苦手）','（手袋くさい）','（帰りたい）'];
-const EXCUSE=['今のは風が…','ボールが速すぎたんだ…','太陽が目に…','靴ひもが…','今のは練習だ…','ゴールが大きすぎる…'];
+const EXCUSE=['今のは風が…','ボールが速すぎたんだ…','太陽が目に…','靴ひもが…','今のは練習だ…','このゴールポスト、絶対いつものより大きいって'];
 const BOSS_LINES=['貴様がGGKか…','この日のために3年修行した！','我が一族の恨み、晴らさでおくべきか！','ボールに魂を込めた！','今日は母の日だ！','サインください！…じゃなくて勝負だ！'];
 const LECTURE=['校長「えー、本日はお日柄もよく…」','校長「皆さんが静かになるまで5分かかりました」','校長「えー、最後に一つだけ…（3回目）」','校長「シュートとは、人生であります」'];
 const JUMBO=['本日のMVP：ゴルゴル君','キスカム → 誰もいない','GGKの好物：ちくわ','只今の観客数：たぶん12人','場内のお忘れ物：マグロ','GGKの体重：ひみつ','次の試合：未定（永遠に）','売店：GGK饅頭 好評発売中'];
@@ -1264,9 +1272,9 @@ function startEvent(){
   if(type==='referee')popText('審判「がんばれカード！」',0,GH+1.4,KZ,'#fff',30,1.6);
   if(type==='ufo'){const live=shooters.filter(s=>(s.state==='idle'||s.state==='run')&&!s.boss);ev.target=live.length?pickL(live):null;}
   if(type==='fanball'){const sx=(Math.random()<0.5?-1:1)*rand(14,22),sz=rand(24,32),b=newBall('beach',sx,sz,null,0.5);aim(b,sx,BR,sz,rand(-GW+0.5,GW-0.5)+GX,rand(0.6,2.0),0,9,'balloon',false);b.rs=sizeOf('beach');balls.push(b);spaceOut([b]);}
-  if(type==='mom'){momNext=true;texts.push({txt:'母「GGKー！ご飯できたわよー！」',sx:W/2,sy:H*0.3,col:'#ffd0e0',size:28,life:2,max:2});ggkSay('母ちゃん!? 今それどころじゃない！',1);}
+  if(type==='mom'){momNext=true;comment('客席の母：「GGKー！ご飯できたわよー！」');ggkSay('母ちゃん!? 今それどころじゃない！',1);}
   if(type==='peels'){for(let i=0;i<3;i++)peels.push({x:rand(-3.6,3.6)});}
-  if(type==='coach'){mission={...pickL(MISSIONS),t:15};texts.push({txt:'監督「'+mission.txt+'」',sx:W/2,sy:H*0.3,col:'#9fe0ff',size:28,life:2,max:2});}
+  if(type==='coach'){mission={...pickL(MISSIONS),t:15};comment('監督：「'+mission.txt+'」');}
   if(type==='crow')tone(900,0.3,'sawtooth',0.12,500);
   if(type==='wind'){windAx=(Math.random()<0.5?-1:1)*rand(3,5);}
   if(type==='pk'){pkNext=true;}
@@ -2159,19 +2167,18 @@ function drawHUD(){
     if(gameMode!=='endless'){const gw=170*sm,gx=W-20-gw,gy=104*sm;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(gx,gy,gw,12*sm);
     g.fillStyle=awake>0?'#ffd700':'#ff6a3a';g.fillRect(gx,gy,gw*heat/100,12*sm);txt(awake>0?'GGKモード！':'熱血',gx-6,gy+6*sm,13*sm,awake>0?'#ffd700':'#fff','right');}
   }
-  if(ticker.t>0&&ticker.txt&&state!=='title'){const a=clamp(ticker.t/0.3,0,1),fs=16*sm;g.globalAlpha=a;g.font=`900 ${fs}px ${FONT}`;const tw=g.measureText(ticker.txt).width;
-    g.fillStyle='rgba(10,20,60,0.85)';g.fillRect(W/2-tw/2-14,8,tw+28,fs*1.9);g.fillStyle='#ffd23a';g.fillRect(W/2-tw/2-14,8,5,fs*1.9);txt(ticker.txt,W/2,8+fs*0.95,fs,'#fff','center',false);g.globalAlpha=1;}
+  if(ticker.t>0&&ticker.txt&&state!=='title'&&!GCUT&&!ghostBubNow()&&!(state==='over'&&overT>1.1))drawDockLine('',ticker.txt,'','','#fff',clamp(ticker.t/0.3,0,1));   /* v8.9：実況・会話は画面下部 */
   if(state==='play'&&teamBanner>0&&!GCUT){
     const t=TEAMS[team],a=clamp(teamBanner/0.4,0,1)*clamp(((gameMode==='endless'?1.6:2.6)-teamBanner)/0.2+0.3,0,1),s=uiS();
-    g.globalAlpha=a;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(0,H*0.36,W,110*s);
-    if(gameMode==='endless'){txt('ひたすらモード',W/2,H*0.36+42*s,48*s,'#ffb36b');txt('ステージなし・返球なし。どこまで止められるか！',W/2,H*0.36+86*s,20*s,'#fff');}
-    else{txt('VS  '+t.name,W/2,H*0.36+42*s,48*s,'#ffb36b');txt(t.note,W/2,H*0.36+86*s,20*s,'#fff');}
-    // カウントダウン
-    if(teamBanner<1.5){const n=Math.ceil(teamBanner/0.5);txt(n>0?String(n):'',W/2,H*0.36+150*s,54*s,'#fff');}
+    const bh=Math.max(52,70*s),y0=dockBanB()-bh;   /* v8.9：チーム登場の帯は画面下部 */
+    g.globalAlpha=a;g.fillStyle='rgba(0,0,0,0.62)';g.fillRect(0,y0,W,bh);g.fillStyle='#ffb36b';g.fillRect(0,y0,W,2);
+    const t1=gameMode==='endless'?'ひたすらモード':'VS  '+t.name,t2=gameMode==='endless'?'ステージなし・返球なし。どこまで止められるか！':t.note;
+    twTxt(t1,W*0.44,y0+bh*0.36,bh*0.46,'#ffb36b',W*0.8);twTxt(t2,W*0.44,y0+bh*0.76,bh*0.24,'#fff',W*0.8);
+    if(teamBanner<1.5){const n=Math.ceil(teamBanner/0.5);if(n>0)txt(String(n),W*0.92,y0+bh/2,bh*0.7,'#fff');}   // カウントダウン（帯の右端）
     g.globalAlpha=1;
   }
-  if(state==='play'&&bossBanner>0&&!GCUT){const s=uiS();g.globalAlpha=clamp(bossBanner/0.4,0,1);g.fillStyle='rgba(80,0,0,0.55)';g.fillRect(0,H*0.38,W,90*s);
-    txt('BOSS登場！ '+curBoss(),W/2,H*0.38+45*s,40*s,'#ff7a5a');g.globalAlpha=1;}
+  if(state==='play'&&bossBanner>0&&!GCUT){const s=uiS(),bh=Math.max(40,52*s),y0=dockBanB()-bh;g.globalAlpha=clamp(bossBanner/0.4,0,1);g.fillStyle='rgba(80,0,0,0.7)';g.fillRect(0,y0,W,bh);g.fillStyle='#ff7a5a';g.fillRect(0,y0,W,2);   /* v8.9：画面下部 */
+    twTxt('BOSS登場！ '+curBoss(),W/2,y0+bh/2,bh*0.6,'#ff7a5a',W*0.92);g.globalAlpha=1;}
   // 監督の指示（右側に表示）
   if(state==='play'&&mission){txt('監督の指示：'+mission.txt+'（'+Math.ceil(mission.t)+'）',W-20,132*sm,15*sm,'#9fe0ff','right');}
   if(state==='play'&&slowT>0)txt('スローモーション中…',W/2,H*0.14,22*sm,'#ffd0d0');
@@ -2602,7 +2609,7 @@ function drawGGKCut(){
   if(!GCUT||state!=='play')return;
   const t=GCUT.t,p=Math.min(1,t/0.2,GCUT.cl!==undefined?Math.max(0,GCUT.cl/0.25):1),ez=1-Math.pow(1-p,3);
   const st=gcutStep(),EX=st?st.ex:GCUT.ex,CT=st?st.txt:GCUT.txt,BOSS=!!(st&&st.who==='b');   // v3.8：ボスとの交渉は1本の帯の中でセリフが入れ替わる
-  const bh=H*0.34,by=H*0.56-bh/2,ph=H*0.56,img=GCUT_IMG[EX],pw=img?ph*img.width/img.height:ph*0.82,sl=H*0.035;
+  const bh=H*(PH?0.3:0.26),sl0=H*0.035,by=H-bh-sl0-4,ph=bh*1.3,img=GCUT_IMG[EX],   /* v8.9：カットインは画面下部の帯 */pw=img?ph*img.width/img.height:ph*0.82,sl=H*0.035;
   g.save();
   // 斜めの帯（左からすべり込む）
   g.globalAlpha=Math.min(1,p*1.4);g.fillStyle='rgba(8,22,6,0.88)';g.beginPath();g.moveTo(0,by+sl);g.lineTo(W*ez,by);g.lineTo(W*ez,by+bh);g.lineTo(0,by+bh+sl);g.closePath();g.fill();
@@ -2810,7 +2817,7 @@ function drawGagScreen(){
   for(const u of ufoFx){const a=clamp(Math.min(u.t/0.2,(1.6-u.t)/0.3),0,1),x=u.sx,y=Math.max(30,u.sy-40)-u.t*20;g.globalAlpha=a;
     g.fillStyle='rgba(160,255,200,0.35)';g.beginPath();g.moveTo(x-8,y);g.lineTo(x+8,y);g.lineTo(x+26,y+70);g.lineTo(x-26,y+70);g.fill();
     g.fillStyle='#8a94a8';g.beginPath();g.ellipse(x,y,30,8,0,0,Math.PI*2);g.fill();g.fillStyle='#9fe0ff';g.beginPath();g.ellipse(x,y-5,12,8,0,Math.PI,0);g.fill();g.globalAlpha=1;}
-  if(dmgT>0&&state==='play'){g.globalAlpha=clamp(dmgT/0.4,0,1);txt('本日の顔面損害額：'+fmtYen(faceDmg),W/2,H*0.86,Math.max(14,18*sm),'#ffb0a0');g.globalAlpha=1;}
+  if(dmgT>0&&state==='play'){g.globalAlpha=clamp(dmgT/0.4,0,1);txt('本日の顔面損害額：'+fmtYen(faceDmg),W-14,214*sm,Math.max(12,15*sm),'#ffb0a0','right');g.globalAlpha=1;}
   for(let i=0;i<sideNotes.length;i++){const n=sideNotes[i];g.globalAlpha=clamp(n.t/0.5,0,1)*clamp((4.5-n.t)/0.3,0,1);
     txt(n.txt,W-14,(160+i*22)*sm,Math.max(11,13*sm),'#e8e8d8','right');g.globalAlpha=1;}
 }
@@ -3042,9 +3049,9 @@ function drawUnkoMeter(x,y,w,sm){
 }
 function drawBonusHUD(){
   const B=bonus;if(!B||state!=='play')return;const sm=(W<600||H<500)?0.92:1,D=BONUS_DEF[B.kind];
-  if(B.ph==='intro'&&!GCUT){const s=uiS();g.fillStyle='rgba(60,30,0,0.6)';g.fillRect(0,H*0.34,W,120*s);
-    txt('BONUS STAGE　'+D.name,W/2,H*0.34+40*s,44*s,'#ffd23a');txt(D.rule,W/2,H*0.34+88*s,Math.min(22*s,W*0.9/D.rule.length*1.6),'#fff');
-    if(D.rule2){g.fillStyle='rgba(60,30,0,0.6)';g.fillRect(0,H*0.34+120*s,W,34*s);txt(D.rule2,W/2,H*0.34+136*s,Math.min(19*s,W*0.92/D.rule2.length*1.7),'#7aff8a');}}
+  if(B.ph==='intro'&&!GCUT){const s=uiS(),bh=Math.max(64,(D.rule2?96:74)*s),y0=dockBanB()-bh;g.fillStyle='rgba(60,30,0,0.72)';g.fillRect(0,y0,W,bh);g.fillStyle='#ffd23a';g.fillRect(0,y0,W,2);   /* v8.9：画面下部 */
+    const L=D.rule2?[0.26,0.58,0.84]:[0.36,0.76];twTxt('BONUS STAGE　'+D.name,W/2,y0+bh*L[0],(D.rule2?30:34)*s,'#ffd23a',W*0.92);twTxt(D.rule,W/2,y0+bh*L[1],17*s,'#fff',W*0.92);
+    if(D.rule2)twTxt(D.rule2,W/2,y0+bh*L[2],15*s,'#7aff8a',W*0.92);}
   if(B.ph==='play'){const left=Math.max(0,D.dur-B.t);txt('残り '+left.toFixed(1)+' 秒',20,176*sm,26*sm,left<5?'#ff7a5a':'#fff','left');
     if(B.kind==='unko')drawUnkoMeter(20,212*sm,Math.min(300,W*0.34),sm);
     else{let s='';for(let i=0;i<6;i++)s+=i<B.push?'■':'□';txt('崖まで '+s,20,208*sm,20*sm,'#ffb36b','left');}}
