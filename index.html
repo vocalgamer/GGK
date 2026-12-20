@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v8.5';
+const VERSION='v8.7';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -678,8 +678,8 @@ function start(){reset();resetGag();resetBonus();devMode=false;gameMode='story';
 function startEndless(){reset();resetGag();resetBonus();devMode=false;gameMode='endless';state='play';sfx.whistle();
   team=0;shooters=[];bossOut=false;teamT=0;eZakoT=0;eBossNext=25;erankPos=0;eStack=[];
   for(let k=0;k<3;k++)shooters.push(newShooterE(false));
-  teamBanner=2.6;spawnT=Math.max(spawnT,2.8);
-  ggkCut('何本でも来い…ひたすら止めてやる！','fire');
+  teamBanner=1.6;spawnT=Math.max(spawnT,1.8);
+  ggkSay('何本でも来い…ひたすら止めてやる！',1);   /* v8.7：ひたすらモードはクリック待ちのカットインなし（テンポ優先） */
   comment('実況：ひたすらモード開始！ チームも何も関係なし、どこまで止められるか！');}
 function eTeamMax(){return Math.min(TEAMS.length-1,1+Math.floor(saves/9));}   // 出てくるチームは、セーブ数に応じて増える
 function newShooterE(boss){const s=newShooter(boss);s.tm=Math.floor(Math.random()*(eTeamMax()+1));return s;}
@@ -693,8 +693,8 @@ function updEndless(dt){
   shooters=shooters.filter(s=>s.state!=='gone');
   const zako=shooters.filter(s=>!s.boss&&s.state!=='ko').length,want=3+(saves>=15?1:0)+(saves>=45?1:0)+(saves>=100?1:0);   // 3人→6人
   if(zako<want){eZakoT-=dt;if(eZakoT<=0){shooters.push(newShooterE(false));eZakoT=lerp(3.0,1.0,eD())*rand(0.8,1.2);}}   // 序盤は補充がゆっくり（一息つける）
-  if(saves>=eBossNext&&!shooters.some(s=>s.boss)&&!GCUT){eBossNext+=30;const b=newShooterE(true);eBossTm=b.tm;shooters.push(b);bossOut=true;bossBanner=2.2;spawnT=Math.max(spawnT,2.0);
-    comment(`${TEAMS[b.tm].boss}「${pickL(BOSS_LINES)}」`);crowd(0.5,0.08);}   /* v8.4：ひたすらモードはボス登場のカットイン（クリック待ち）なし */
+  if(saves>=eBossNext&&!shooters.some(s=>s.boss)&&!GCUT){eBossNext+=30;const b=newShooterE(true);eBossTm=b.tm;shooters.push(b);bossOut=true;bossBanner=1.3;spawnT=Math.max(spawnT,1.3);
+    crowd(0.5,0.08);}   /* v8.7：ひたすらモードはボスの名乗りなし・帯は1.3秒 */   /* v8.4：ひたすらモードはボス登場のカットイン（クリック待ち）なし */
   if(!shooters.some(s=>s.boss))bossOut=false;
 }
 // ---------- shooters ----------
@@ -2162,7 +2162,7 @@ function drawHUD(){
   if(ticker.t>0&&ticker.txt&&state!=='title'){const a=clamp(ticker.t/0.3,0,1),fs=16*sm;g.globalAlpha=a;g.font=`900 ${fs}px ${FONT}`;const tw=g.measureText(ticker.txt).width;
     g.fillStyle='rgba(10,20,60,0.85)';g.fillRect(W/2-tw/2-14,8,tw+28,fs*1.9);g.fillStyle='#ffd23a';g.fillRect(W/2-tw/2-14,8,5,fs*1.9);txt(ticker.txt,W/2,8+fs*0.95,fs,'#fff','center',false);g.globalAlpha=1;}
   if(state==='play'&&teamBanner>0&&!GCUT){
-    const t=TEAMS[team],a=clamp(teamBanner/0.4,0,1)*clamp((2.6-teamBanner)/0.25+0.3,0,1),s=uiS();
+    const t=TEAMS[team],a=clamp(teamBanner/0.4,0,1)*clamp(((gameMode==='endless'?1.6:2.6)-teamBanner)/0.2+0.3,0,1),s=uiS();
     g.globalAlpha=a;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(0,H*0.36,W,110*s);
     if(gameMode==='endless'){txt('ひたすらモード',W/2,H*0.36+42*s,48*s,'#ffb36b');txt('ステージなし・返球なし。どこまで止められるか！',W/2,H*0.36+86*s,20*s,'#fff');}
     else{txt('VS  '+t.name,W/2,H*0.36+42*s,48*s,'#ffb36b');txt(t.note,W/2,H*0.36+86*s,20*s,'#fff');}
