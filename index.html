@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v8.0';
+const VERSION='v8.2';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -350,6 +350,7 @@ for(const k in THINGS){const t=THINGS[k];TYPE_COL[k]=t.col;TYPE_JP[k]=t.jp;CALLO
 let state='title',balls=[],parts=[],texts=[],shooters=[],koStands=[];
 let saves=0,score=0,best=+(localStorage.getItem('ggk_best')||0),newBest=false;
 /* v8.0：ゲームモード。story＝ストーリーモード（従来のステージ制）／endless＝ひたすらモード（ステージなし・いろんなチームの敵が入り乱れる） */
+let eStack=[],TWR={shown:0,mark:-1,ban:null,popT:0,fin:false,finAt:0,skip:false};   /* v8.2：ひたすらモードで止めた球（ゲームオーバーで積み上げる） */
 let gameMode='story',ebest=+(localStorage.getItem('ggk_ebest')||0),erank=[],erankPos=0,eZakoT=0,eBossNext=25,eBossTm=0;
 try{erank=JSON.parse(localStorage.getItem('ggk_erank')||'[]');if(!Array.isArray(erank))erank=[];}catch(e){erank=[];}
 const E_FULL=160;   // ひたすらモード：このセーブ数で難しさが最大（それ以上は上がらない＝人が反応できる上限で止める）
@@ -672,17 +673,22 @@ function start(){reset();resetGag();resetBonus();devMode=false;gameMode='story';
 
 /* v8.0：ひたすらモード開始。ステージもボーナス面も無く、倒しても倒しても色んなチームの選手が入ってくる */
 function startEndless(){reset();resetGag();resetBonus();devMode=false;gameMode='endless';state='play';sfx.whistle();
-  team=0;shooters=[];bossOut=false;teamT=0;eZakoT=0;eBossNext=25;erankPos=0;
+  team=0;shooters=[];bossOut=false;teamT=0;eZakoT=0;eBossNext=25;erankPos=0;eStack=[];
   for(let k=0;k<3;k++)shooters.push(newShooterE(false));
   teamBanner=2.6;spawnT=Math.max(spawnT,2.8);
   ggkCut('何本でも来い…ひたすら止めてやる！','fire');
   comment('実況：ひたすらモード開始！ チームも何も関係なし、どこまで止められるか！');}
 function eTeamMax(){return Math.min(TEAMS.length-1,1+Math.floor(saves/9));}   // 出てくるチームは、セーブ数に応じて増える
 function newShooterE(boss){const s=newShooter(boss);s.tm=Math.floor(Math.random()*(eTeamMax()+1));return s;}
+const E_BYE=['交代っす！','お疲れっしたー','腹減ったんで帰ります','監督に呼ばれた','ほな、また','あとは任せた！','足つった…'];
+function eLeave(s){for(const b of balls)if(b.owner===s&&b.state==='wind')b.state='gone';
+  s.state='ko';s.ko={y:0,vx:0,vy:0,vz:0,spin:0,t:0,hits:[],off:true,leave:true};
+  if(s.boss){popText(TEAMS[s.tm].boss+'「今日はこのへんにしといたる！」',s.x,4.2,s.z,'#ff9a6a',24,1.8);comment('実況：ボス、満足そうに帰っていきます！');}
+  else popText(pickL(E_BYE),s.x,2.9,s.z,'#fff',20,1.1);}
 function updEndless(dt){
   team=Math.min(TEAMS.length-1,Math.floor(saves/12));   // 空の色・夜・地球防衛軍などの演出の進み具合だけに使う
   shooters=shooters.filter(s=>s.state!=='gone');
-  const zako=shooters.filter(s=>!s.boss).length,want=3+(saves>=15?1:0)+(saves>=45?1:0)+(saves>=100?1:0);   // 3人→6人
+  const zako=shooters.filter(s=>!s.boss&&s.state!=='ko').length,want=3+(saves>=15?1:0)+(saves>=45?1:0)+(saves>=100?1:0);   // 3人→6人
   if(zako<want){eZakoT-=dt;if(eZakoT<=0){shooters.push(newShooterE(false));eZakoT=lerp(3.0,1.0,eD())*rand(0.8,1.2);}}   // 序盤は補充がゆっくり（一息つける）
   if(saves>=eBossNext&&!shooters.some(s=>s.boss)&&!GCUT){eBossNext+=30;const b=newShooterE(true);eBossTm=b.tm;shooters.push(b);bossOut=true;bossBanner=2.2;spawnT=Math.max(spawnT,2.0);
     comment(`${TEAMS[b.tm].boss}「${pickL(BOSS_LINES)}」`);bossIntro();crowd(0.5,0.08);}
@@ -762,7 +768,10 @@ function updShooters(dt){
       if(L<=sp){s.x=s.tx;s.z=s.tz;s.state='idle';s.cool=rand(0.1,0.6);}else{s.x+=dx/L*sp;s.z+=dz/L*sp;}
       s.run+=sp*2.2;
     }else if(s.state==='kick'){
-      if(s.kicked){s.kickT+=dt;if(s.kickT>0.7){s.kicked=false;if(s.boss){s.state='idle';s.cool=0.4;}else{const p=spawnSpot(saves);s.tx=p.x;s.tz=p.z;s.state='run';}}}
+      if(s.kicked){s.kickT+=dt;if(s.kickT>0.7){s.kicked=false;
+        if(gameMode==='endless'&&!bonus){s.kn=(s.kn||0)+1;if(!s.kmax)s.kmax=s.boss?Math.floor(rand(4,7)):Math.floor(rand(2,5));
+          if(s.kn>=s.kmax&&state==='play'){eLeave(s);continue;}}   /* v8.2：ひたすらモードは数本蹴ったら選手交代（返球が無いので倒れない） */
+        if(s.boss){s.state='idle';s.cool=0.4;}else{const p=spawnSpot(saves);s.tx=p.x;s.tz=p.z;s.state='run';}}}
     }else if(s.state==='idle'){s.cool-=dt;}
     else if(s.state==='ko'){
       const k=s.ko;k.t+=dt;
@@ -1015,7 +1024,7 @@ function dive(){
   const ext=Math.max(0.15,L-1.0*ks);
   let cey=c0.y+dy-dv.y*1.12*ks;if(c0.y+dy>=c0.y*0.9)cey=Math.max(cey,c0.y);   // v2.9：腰より上を狙った時は体が沈まない（首の近くを狙うと下に沈んでいた）
   const ce={x:clamp(c0.x+dv.x*ext,-5,5),y:clamp(cey,0.3*ks,2.0*ks)};
-  K.mode='dive';K.t=0;K.from=c0;K.cEnd=ce;K.a0=Math.PI/2;K.angEnd=Math.atan2(dv.y,dv.x);
+  K.mode='dive';K.t=0;K.from=c0;K.cEnd=ce;K.a0=Math.PI/2;K.angEnd=Math.atan2(dv.y,dv.x);K.h0=K.hands.map(h=>({x:h.x,y:h.y}));   /* v8.1：飛び始めに手が頭上へ瞬間移動しない */
   K.vertical=Math.abs(dv.x)<0.45;K.side=sgn(dv.x);K.diveSaved=false;
   // v3.0：低い所を狙った横っ飛びは、地面に体を横たえて体全体でふさぐ
   K.low=(c0.y+dy)<0.85*ks&&Math.abs(dx)>0.15;
@@ -1034,7 +1043,14 @@ function autoDive(){
     if(Math.hypot(b.cross.x-px,b.cross.y-py)>1.3)continue;   /* 構えた位置の近くに来る球だけ（別の球を狙っている時は飛ばない） */
     const sp=RUN*(awake>0?1.5:1)*rem,kx=K.mode==='stand'?K.x+clamp(clamp(px,-4.6,4.6)-K.x,-sp,sp):K.c.x;
     const cr=clamp((0.85-py)/0.6,0,1),shy=(1.0-cr*0.5)*ks+0.45*ks;
-    if(Math.hypot(px-kx,py-shy)>0.92*ks){dive();return;}
+    if(Math.hypot(px-kx,py-shy)<=0.92*ks)continue;
+    /* v8.1：立ったまま手を伸ばしたグローブが球の輪（外側の円）にかかるなら飛ばない（届くのに勝手に横っ飛びして決められていた） */
+    let vx=px-kx,vy=py-shy;const L=Math.hypot(vx,vy),Rh=0.85*ks;if(L>Rh){vx*=Rh/L;vy*=Rh/L;}
+    const hr=OUTER*Math.max(1,b.rs*0.7)*zoneK()+0.1*ks-0.05,gx=kx+vx,gy=shy+vy;
+    if(Math.hypot(b.cross.x-(gx-0.12*ks),b.cross.y-gy)<hr||Math.hypot(b.cross.x-(gx+0.12*ks),b.cross.y-gy)<hr)continue;
+    /* v8.1：着く前に手が届かない（飛び始めが遅すぎる）横っ飛びはしない */
+    if(rem<DIVE_T*0.35)continue;
+    dive();return;
   }
 }
 function setDivePose(){
@@ -1068,6 +1084,7 @@ function updKeeper(dt){
     const u=Math.min(1,K.t/DIVE_T),e=1-(1-u)*(1-u);
     K.c={x:lerp(K.from.x,K.cEnd.x,e),y:lerp(K.from.y,K.cEnd.y,e)+Math.sin(u*Math.PI)*(K.low?0.03:0.12)};
     K.ang=angLerp(K.a0,K.angEnd,Math.min(1,e*1.4));setDivePose();
+    if(K.h0&&u<0.5){const k=u/0.5;K.hands=K.hands.map((h,i)=>({x:lerp(K.h0[i].x,h.x,k),y:lerp(K.h0[i].y,h.y,k)}));}
     if(u>=1&&K.low){shake=Math.max(shake,3);dust(K.c.x,0.1,KZ,10,'200,230,170');}   // 低い横っ飛びは地面に着地（v3.1：寝そべって止まる時間は無し）
     if(u>=1){K.mode='rise';K.t=0;K.ph0={x:K.c.x,y:K.c.y,a:K.ang};K.quick=true;   // v2.7：倒れて止まる時間（フリーズ）は無し。すぐ起き上がる
       if(K.c.y<0.6*ks){dust(K.c.x,0.1,KZ,6,'200,230,170');}}
@@ -1114,7 +1131,7 @@ function dust(x,y,z,n,col){for(let i=0;i<n;i++)parts.push({x,y,z,vx:rand(-2,2),v
 function sparks(x,y,z,n,col,sz){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=rand(2,7);parts.push({x,y,z,vx:Math.cos(a)*s,vy:Math.sin(a)*s,vz:rand(-2,2),life:rand(0.25,0.55),max:0.55,col,sz:sz||rand(0.03,0.06),gr:4});}}
 function popText(txt,x,y,z,col,size,life){const p=P(x,y,z);texts.push({txt,sx:p[0],sy:p[1],col,size,life:life||1.1,max:life||1.1});}
 
-function addHeat(n){if(awake>0)return;heat=Math.min(100,heat+n);
+function addHeat(n){if(awake>0||gameMode==='endless')return;   /* v8.2：ひたすらモードにGGKモードは無し */heat=Math.min(100,heat+n);
   if(heat>=85&&heat<100&&!heatHint){heatHint=true;popText('GGKモードまであと少し！',0,GH+0.9,KZ,'#ffb36b',24,1.2);}
   if(heat>=100){heatHint=false;awake=GGK_DUR;awakeFx=0.7;heat=100;sfx.awaken();ggkSay('うおおお！GGKモードだァァ！！',2);comment('実況：GGKが…でかくなったァァ！？');}}
 function doSave(b,cx,cy,seg,mode){
@@ -1191,6 +1208,11 @@ function doSave(b,cx,cy,seg,mode){
   if(saves===7){popText('ラッキーセブン！',0,GH+1.6,KZ,'#9f9',40,1.6);}
   if(saves===77){popText('ゾロ目の神！',0,GH+1.6,KZ,'#9f9',44,1.8);}
   if(saves===100){popText('伝説のGGK誕生！！',0,GH+1.6,KZ,'#ffd700',48,2.2);comment('実況：100本！100本です！伝説が生まれました！');}
+  /* v8.2：ひたすらモードは返球なし。キャッチした球は即ヨコへポイ、弾いた球もすぐ消える */
+  if(gameMode==='endless'){counter=false;eStack.push({t:b.type,e:(thingOf(b)||{}).e||null});
+    if(b.state==='caught'){const sd=K.c.x>0.4?1:K.c.x<-0.4?-1:(Math.random()<0.5?-1:1);b.state='free';b.gauge=null;b.life=0;b.alpha=1;
+      b.v={x:sd*rand(4.5,6.5),y:rand(3,4.5),z:rand(0.3,1.2)};b.fadeE=0.55;popText('ポイッ',cx+sd*0.8,cy+0.35,KZ,'#cfe',20,0.6);tone(650,0.09,'sine',0.06,1300,0.05);}
+    else if(b.state==='free')b.fadeE=0.35;}
   // カウンター：弾いたボールが相手に飛んでいく
   if(counter&&b.state!=='gone'){
     const live=shooters.filter(s=>s.state!=='ko'&&s.state!=='gone'&&s.state!=='enter');
@@ -1206,6 +1228,7 @@ function goal(b){
   b.state='net';state='over';overT=0;slow=0.28;flash=0.6;shake=14;lastGoalType=b.type;lastGoalThing=thingOf(b);
   netB={x:b.pos.x-GX,y:b.pos.y,a:1};
   if(gameMode==='endless'){if(saves>ebest){ebest=saves;newBest=true;try{localStorage.setItem('ggk_ebest',ebest);}catch(e){}}   /* v8.0：ひたすらモードは別記録＋ランキング */
+    TWR={shown:0,mark:-1,ban:null,popT:0,fin:false,finAt:0,skip:false};
     erankPos=saves>0?insertRank({s:saves,sc:score,d:new Date().toISOString().slice(0,10),v:VERSION,m:'endless'}):0;}
   else if(saves>best){best=saves;newBest=true;try{localStorage.setItem('ggk_best',best);}catch(e){}}
   lastQuote=lastGoalThing?thingExcuse(lastGoalThing):Math.random()<0.6?goalExcuse(lastGoalType):saves<10?'いやボールは南に向いていたから敗北ではない！':saves<30?'……くそッ。次は、止める。':'……今日の俺は、確かにGGKだった。';ggkSay(lastQuote,0);newsPhoto=null;
@@ -1454,7 +1477,7 @@ function update(dt){
   time+=dt;
   if(hitStop>0){hitStop-=dt;return;}
   shake*=Math.pow(0.86,dt*60);flash=Math.max(0,flash-dt*1.6);awakeFx=Math.max(0,awakeFx-dt);
-  if(state==='over'){overT+=dt;if(overT>1.1)slow=lerp(slow,1,Math.min(1,dt*3));}
+  if(state==='over'){overT+=dt;if(overT>1.1)slow=lerp(slow,1,Math.min(1,dt*3));if(gameMode==='endless')updTower(dt);}
   if(state==='var')varUpdate(dt);
   // PKはバレットタイム（ボールだけスロー）
   let bt=1;for(const b of balls)if(b.pk&&b.state==='fly'&&!b.passK)bt=0.5;
@@ -1603,6 +1626,7 @@ function updBall(b,dt){
     b.trail.push({x:b.pos.x,y:b.pos.y,z:b.pos.z});if(b.trail.length>6)b.trail.shift();
     if(b.life>6||b.pos.z>45)b.alpha-=dt*1.5;
     if(b.life>3.5)b.alpha-=dt*0.7;
+    if(b.fadeE)b.alpha-=dt/b.fadeE;
     if(b.alpha<=0)b.state='gone';
     return;
   }
@@ -1788,7 +1812,7 @@ function drawShooter(s){
     g.fillStyle='#d22';g.beginPath();g.arc(0,hy-hr*1.05,hr*0.12,0,Math.PI*2);g.fill();}
   g.restore();
   /* v5.7：ゲージは頭（帽子・王冠込み）のてっぺんより上に置く。大人・ボス・遠くの選手でも顔にかぶらない */
-  if(!s.gor&&s.state!=='ko'&&s.state!=='gone'&&s.maxhp>1)barQ.push(()=>{   /* ゴール枠・ネットより手前に描く（draw()の最後でまとめて） */
+  if(!s.gor&&gameMode!=='endless'&&s.state!=='ko'&&s.state!=='gone'&&s.maxhp>1)barQ.push(()=>{   /* ゴール枠・ネットより手前に描く（draw()の最後でまとめて） */
     const top=p[1]-S*2.02,r=clamp(s.hp/s.maxhp,0,1),rs=clamp((s.hpShow===undefined?s.hp:s.hpShow)/s.maxhp,r,1);
     if(s.boss){const bw=Math.max(170,3.4*p[2]),bh=Math.max(14,0.24*p[2]),by=top-bh-8;   /* ボス：長くて太い1本ゲージ */
       lifeBar(p[0]-bw/2,by,bw,bh,r,r>0.34?'#ff5a1a':'#ff1a3a',rs);txt('BOSS',p[0],by-Math.max(11,bh*0.85),Math.max(15,0.5*p[2]),'#ff5a4a');}
@@ -2097,7 +2121,7 @@ function draw(){lateUI=[];
   items.sort((a,b)=>b.z-a.z);
   barQ=[];for(const it of items)it.f();
   for(const f of barQ)f();barQ=[];   /* v5.7：ライフゲージは最前面 */
-  if(state==='over'&&!newsPhoto&&overT>=0.12)captureNewsPhoto();   // v2.1：失点の瞬間を号外の写真に
+  if(state==='over'&&gameMode==='story'&&!newsPhoto&&overT>=0.12)captureNewsPhoto();   // v2.1：失点の瞬間を号外の写真に
   drawOverlays();
   drawPredict();
   drawHajikeWorld();
@@ -2129,15 +2153,15 @@ function drawHUD(){
     const left=shooters.filter(s=>s.state!=='ko'&&s.state!=='gone').length;
     txt(bonus?'BONUS STAGE：'+BONUS_DEF[bonus.kind].name:gameMode==='endless'?'ひたすらモード　Lv.'+eLv()+(eLv()>=10?'（MAX）':'')+(bossOut?'（BOSS）':''):'VS '+TEAMS[team].name+'　残り'+left+'人'+(bossOut?'（BOSS）':''),20,140*sm,16*sm,'#ffb36b','left');
     // 熱血ゲージ
-    const gw=170*sm,gx=W-20-gw,gy=104*sm;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(gx,gy,gw,12*sm);
-    g.fillStyle=awake>0?'#ffd700':'#ff6a3a';g.fillRect(gx,gy,gw*heat/100,12*sm);txt(awake>0?'GGKモード！':'熱血',gx-6,gy+6*sm,13*sm,awake>0?'#ffd700':'#fff','right');
+    if(gameMode!=='endless'){const gw=170*sm,gx=W-20-gw,gy=104*sm;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(gx,gy,gw,12*sm);
+    g.fillStyle=awake>0?'#ffd700':'#ff6a3a';g.fillRect(gx,gy,gw*heat/100,12*sm);txt(awake>0?'GGKモード！':'熱血',gx-6,gy+6*sm,13*sm,awake>0?'#ffd700':'#fff','right');}
   }
   if(ticker.t>0&&ticker.txt&&state!=='title'){const a=clamp(ticker.t/0.3,0,1),fs=16*sm;g.globalAlpha=a;g.font=`900 ${fs}px ${FONT}`;const tw=g.measureText(ticker.txt).width;
     g.fillStyle='rgba(10,20,60,0.85)';g.fillRect(W/2-tw/2-14,8,tw+28,fs*1.9);g.fillStyle='#ffd23a';g.fillRect(W/2-tw/2-14,8,5,fs*1.9);txt(ticker.txt,W/2,8+fs*0.95,fs,'#fff','center',false);g.globalAlpha=1;}
   if(state==='play'&&teamBanner>0&&!GCUT){
     const t=TEAMS[team],a=clamp(teamBanner/0.4,0,1)*clamp((2.6-teamBanner)/0.25+0.3,0,1),s=uiS();
     g.globalAlpha=a;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(0,H*0.36,W,110*s);
-    if(gameMode==='endless'){txt('ひたすらモード',W/2,H*0.36+42*s,48*s,'#ffb36b');txt('ステージなし。どこまで止められるか！',W/2,H*0.36+86*s,20*s,'#fff');}
+    if(gameMode==='endless'){txt('ひたすらモード',W/2,H*0.36+42*s,48*s,'#ffb36b');txt('ステージなし・返球なし。どこまで止められるか！',W/2,H*0.36+86*s,20*s,'#fff');}
     else{txt('VS  '+t.name,W/2,H*0.36+42*s,48*s,'#ffb36b');txt(t.note,W/2,H*0.36+86*s,20*s,'#fff');}
     // カウントダウン
     if(teamBanner<1.5){const n=Math.ceil(teamBanner/0.5);txt(n>0?String(n):'',W/2,H*0.36+150*s,54*s,'#fff');}
@@ -2195,7 +2219,8 @@ function drawHUD(){
     const s=uiS(),a=clamp((overT-0.25)*2,0,1);
     g.globalAlpha=a;
     if(overT<1.1)txt('GOAL…',W/2,H*0.26,110*s,'#ff5a4a');
-    if(overT>1.1){
+    if(overT>1.1&&gameMode==='endless'){g.globalAlpha=clamp((overT-1.1)/0.3,0,1);drawTower();}
+    else if(overT>1.1){
       g.fillStyle='rgba(0,0,0,0.6)';g.fillRect(0,0,W,H);
       // v2.1：号外の新聞（本物のスポーツ紙風）
       const bot=drawNewspaper();
@@ -2207,13 +2232,80 @@ function drawHUD(){
   }
 }
 
+
+/* ---------- v8.2 ひたすらモードのゲームオーバー：「GGKの塔」 ----------
+   止めた球（寿司もウンコも）を1個ずつ積み上げていく。高さ＝本数×0.187m。キリン・自由の女神…を次々に超える */
+const TW_STEP=0.187;
+const TW_MARKS=[[1.85,'GGK本人','🧍'],[2.44,'ゴールのバー','🥅'],[3.3,'ゾウ','🐘'],[5.5,'キリン','🦒'],[7,'2階建ての家','🏠'],[12,'ティラノサウルス（縦）','🦖'],
+  [25,'クジラ（縦）','🐋'],[46,'自由の女神','🗽'],[70,'ジャンボ機（縦）','✈️'],[333,'東京タワー','🗼'],[634,'スカイツリー','🗼'],[3776,'富士山','🗻'],[8849,'エベレスト','🏔️']];
+function twDur(){return clamp(0.9+eStack.length*0.022,1.2,4.2);}
+function towerDone(){return gameMode!=='endless'||TWR.fin&&overT-TWR.finAt>0.5;}
+function updTower(dt){
+  const n=eStack.length,T=overT-1.3;if(TWR.ban)TWR.ban.t-=dt;if(T<0||TWR.fin)return;
+  const u=TWR.skip?1:clamp(T/twDur(),0,1),sh=Math.floor(n*(1-Math.pow(1-u,1.6)));
+  if(sh>TWR.shown){TWR.shown=sh;if(!TWR.skip&&time-TWR.popT>0.035){TWR.popT=time;tone(260+Math.min(900,sh*5),0.05,'triangle',0.05);}}
+  const h=TWR.shown*TW_STEP;
+  for(let i=TWR.mark+1;i<TW_MARKS.length&&TW_MARKS[i][0]<=h;i++){TWR.mark=i;TWR.ban={txt:TW_MARKS[i][1]+'超え！',ic:TW_MARKS[i][2],t:1.1};if(!TWR.skip){tone(880,0.12,'square',0.06);tone(1320,0.2,'square',0.06,null,0.07);}}
+  if(u>=1){TWR.fin=true;TWR.finAt=overT;TWR.shown=n;if(erankPos===1&&n>0){fanfare();burstConfetti(120);}else tone(660,0.3,'triangle',0.1,null,0);}}
+function twIcon(it,x,y,r,i){
+  if(it.e){g.font=`${r*2.1}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(it.e,x,y+r*0.08);return;}
+  if(it.t==='unko'){drawPoopAt(x,y+r*0.1,r*1.15,0);return;}
+  if(it.t==='golden')drawSoccer(x,y,r,i*0.9,'#ffd24a','#8a6400');else if(it.t==='fire')drawSoccer(x,y,r,i*0.9,'#ffe0b0','#7a2200');else drawSoccer(x,y,r,i*0.9,'#f4f6f8','#1b1d22');}
+function twTxt(str,x,y,size,col,maxW){g.font=`900 ${size}px ${FONT}`;const w=g.measureText(str).width;if(w>maxW)size*=maxW/w;txt(str,x,y,size,col);}
+function drawTower(){
+  const s=uiS(),n=eStack.length,sh=TWR.shown,hM=sh*TW_STEP,fin=TWR.fin,A=g.globalAlpha;
+  const sk=clamp(hM/60,0,1),gr=g.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,`rgb(${lerp(80,6,sk)|0},${lerp(140,10,sk)|0},${lerp(215,40,sk)|0})`);gr.addColorStop(1,`rgb(${lerp(200,35,sk)|0},${lerp(225,45,sk)|0},${lerp(245,95,sk)|0})`);g.fillStyle=gr;g.fillRect(0,0,W,H);
+  if(sk>0.15){g.fillStyle='#fff';for(let i=0;i<60;i++){g.globalAlpha=A*sk*(0.4+0.6*Math.abs(Math.sin(time*2+i)));g.fillRect(((i*0.6180339)%1)*W,((i*0.3819)%1)*H*0.8,2,2);}g.globalAlpha=A;}
+  let r=Math.max(9,Math.min(15*s,H*0.032));const tx=W*0.2,G0=H*0.9;
+  if(fin&&sh>0){const fit=Math.min(1,H*0.56/(sh*r*1.62)),e=clamp((overT-TWR.finAt-0.3)/0.9,0,1);r=Math.max(3,r*lerp(1,fit,e*e*(3-2*e)));}   // 積み終わったら引きで塔の全体を見せる
+  const step=r*1.62;
+  const topY=G0-r-Math.max(0,sh-1)*step,cam=Math.max(0,H*0.34-topY),gy=G0+cam;
+  // 地面（芝）
+  if(gy<H+5){const gg=g.createLinearGradient(0,gy,0,H);gg.addColorStop(0,'#3f9a3f');gg.addColorStop(1,'#2a6a2c');g.fillStyle=gg;g.fillRect(0,gy,W,H-gy+1);g.fillStyle='rgba(255,255,255,0.7)';g.fillRect(0,gy,W,2);}
+  // 目印（高さの比較）
+  let lastLy=1e9;
+  for(let i=0;i<TW_MARKS.length;i++){const [m,nm,ic]=TW_MARKS[i],y=gy-m/TW_STEP*step;if(y<-30||y>H+10)continue;const got=i<=TWR.mark;
+    g.strokeStyle=got?'rgba(255,215,106,0.9)':'rgba(255,255,255,0.55)';g.lineWidth=2;g.setLineDash([8,6]);g.beginPath();g.moveTo(W*0.02,y);g.lineTo(tx+r*3,y);g.stroke();g.setLineDash([]);
+    if(lastLy-y>=18*Math.max(1,s)){txt(ic+' '+nm+'  '+m+'m',W*0.02,y-11*s,Math.max(11,14*s),got?'#ffd76a':'#fff','left');lastLy=y;}}
+  // 最後に超えたものを、同じ縮尺で塔の右に立たせて背比べ
+  if(fin&&TWR.mark>=0){const [m,,ic]=TW_MARKS[TWR.mark],hp=m/TW_STEP*step,ea=clamp((overT-TWR.finAt-0.6)/0.6,0,1);
+    g.globalAlpha=A*ea;g.font=`${hp*1.15}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;g.textAlign='center';g.textBaseline='bottom';g.fillStyle='#fff';
+    g.fillText(ic,tx+Math.max(r,6)*3+hp*0.62,gy+hp*0.1);g.globalAlpha=A;}
+  // 積み上がった球（上ほどゆらゆら）
+  const i0=Math.max(0,Math.floor((gy-H-2*r)/step));
+  for(let i=i0;i<sh;i++){const y=gy-r-i*step;if(y<-2*r)break;
+    const sw=Math.sin(time*1.8)*Math.pow(i/Math.max(10,sh),2)*Math.max(r,8)*(fin?1.0:0.4),x=tx+Math.sin(i*2.3)*r*0.3+sw;
+    twIcon(eStack[i],x,y,r*(i===sh-1&&!fin?1.25:1),i);}
+  // てっぺんの旗
+  if(fin&&sh>0){const ty=gy-r-(sh-1)*step-r,fx=tx+Math.sin((sh-1)*2.3)*r*0.3+Math.sin(time*1.8)*r;g.strokeStyle='#eee';g.lineWidth=2;g.beginPath();g.moveTo(fx,ty);g.lineTo(fx,ty-r*3.2);g.stroke();
+    const wv=Math.sin(time*6)*r*0.15;g.fillStyle='#c8f02c';g.beginPath();g.moveTo(fx,ty-r*3.2);g.lineTo(fx+r*2.6,ty-r*2.7+wv);g.lineTo(fx,ty-r*2.1);g.fill();txt('GGK',fx+r*1.0,ty-r*2.65,r*0.8,'#1b2a00','center',false);}
+  // ○○超え！バナー
+  if(TWR.ban&&TWR.ban.t>0){const b=TWR.ban,sc=1+Math.max(0,b.t-0.9)*2;g.globalAlpha=A*clamp(b.t/0.3,0,1);twTxt(b.ic+' '+b.txt,tx,H*0.16,34*s*sc,'#ffd76a',W*0.45);g.globalAlpha=A;}
+  // 右のパネル
+  const rb=rankBtn(),px=W*(PH?0.5:0.54),pw=W*0.97-px,pt=Math.max(H*0.06,rb?rb.y+rb.h+8:0),cx=px+pw/2,ph=H*0.95-pt;
+  g.fillStyle='rgba(0,0,0,0.55)';g.fillRect(px,pt,pw,ph);g.strokeStyle='rgba(255,215,106,0.6)';g.lineWidth=2;g.strokeRect(px+1,pt+1,pw-2,ph-2);
+  const L=ph/12;let y=pt+L*0.8;
+  twTxt('「'+ggkName()+'の塔」',cx,y,22*s,'#c8f02c',pw*0.92);y+=L*1.55;
+  twTxt(sh+'本',cx,y,60*s,'#fff',pw*0.9);y+=L*1.45;
+  twTxt('高さ '+hM.toFixed(1)+' m',cx,y,26*s,'#9fe0ff',pw*0.9);y+=L*1.25;
+  if(fin){const mk=TWR.mark>=0?TW_MARKS[TWR.mark]:null,nx=TW_MARKS[TWR.mark+1];
+    twTxt(mk?mk[2]+' '+mk[1]+'超え！':'まだ誰の背も超えていない…',cx,y,24*s,'#ffd76a',pw*0.92);y+=L;
+    if(nx)twTxt('次は'+nx[1]+'（'+nx[0]+'m）まで あと'+Math.max(1,Math.ceil(nx[0]/TW_STEP)-n)+'本',cx,y,16*s,'#fff',pw*0.92);y+=L*1.2;
+    twTxt(erankPos?(newBest&&erankPos===1?'NEW BEST!!　':'')+'自己ランキング '+erankPos+'位!!':'ランキング圏外…',cx,y,22*s,erankPos?'#ffe14d':'#bbb',pw*0.92);y+=L*1.0;
+    twTxt('最高Lv.'+eLv()+'　SCORE '+score.toLocaleString(),cx,y,16*s,'#cde',pw*0.92);y+=L*1.15;
+    twTxt(ggkName()+'「'+lastQuote+'」',cx,y,15*s,'#ffd0e0',pw*0.94);}
+  // 案内
+  if(towerDone()){if(Math.sin(time*5)>-0.3)twTxt((TOUCH?'タップで':'クリック / Spaceで')+retryLabel(),W*0.27,H-16*Math.max(1,s),Math.max(15,19*s),'#fff',W*0.5);}
+  else if(overT>1.8)twTxt(TOUCH?'タップでスキップ':'クリックでスキップ',W*0.27,H-16*Math.max(1,s),Math.max(13,15*s),'#ddd',W*0.5);
+}
 // ---------- v2.1 号外 → v4.9 スポーツ紙らしく（v5.0 青が基調）：カラー写真、黄色の袋文字の大見出し、爆発マークのあおり、GGK激白、スコアボード、黄色の広告帯 ----------
 const MINCHO='"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP","MS PMincho",serif';
 const N_INK='#1b1a18',N_RED='#c8161d';
 let newsMax=0,newsAuto=true,newsZoom=1,newsOX=null,newsOY=0;   /* v7.1：スマホの号外スクロール　v7.2：ピンチ拡大（紙の左上の画面位置と倍率） */
 const NT=new Map();let ntPinch=null;
 function newsBaseU(){return W*0.98/800;}
-function newsOn(){return state==='over'&&PH&&overT>1.8;}
+function newsOn(){return state==='over'&&gameMode==='story'&&PH&&overT>1.8;}
 function newsClamp(u){const pw=800*u,ph=520*u,view=H-44;
   newsOX=pw<=W?(W-pw)/2:clamp(newsOX,W-pw-6,6);newsOY=ph+12<=view?Math.max(6,(view-ph)/2):clamp(newsOY,view-ph-6,6);}
 function newsPinchMove(){const [a,b]=[...NT.values()],d=Math.max(20,Math.hypot(a.x-b.x,a.y-b.y)),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,P0=ntPinch;
@@ -3134,7 +3226,7 @@ function inR(b,x,y){return x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h;}
 function titleBtns(){if(state!=='title'||devMenu)return[];const s=uiS(),bw=Math.min(300*s,W*0.38),bh=Math.max(44,62*s),y=H*(PH?0.77:0.82)-bh/2,gap=Math.min(24*s,W*0.03),rw=Math.max(130,150*s),rh=Math.max(30,38*s);
   return[{k:'story',x:W/2-gap/2-bw,y,w:bw,h:bh},{k:'endless',x:W/2+gap/2,y,w:bw,h:bh},{k:'rank',x:W-rw-12,y:12,w:rw,h:rh}];}
 function titleBtnAt(x,y){for(const b of titleBtns())if(inR(b,x,y))return b.k;return null;}
-function rankBtn(){if(state==='over'&&overT>1.8&&gameMode==='endless'&&!devMenu){const s=uiS(),w=Math.max(150,200*s),h=Math.max(30,40*s);return{x:W-w-12,y:12,w,h};}return null;}
+function rankBtn(){if(state==='over'&&overT>1.8&&gameMode==='endless'&&towerDone()&&!devMenu){const s=uiS(),w=Math.max(150,200*s),h=Math.max(30,40*s);return{x:W-w-12,y:12,w,h};}return null;}
 function openRank(){menuKind='rank';devMenu=true;startHold=null;tone(880,0.1,'square',0.08);}
 function layoutRank(){devBtns=[{x:W/2-60,y:H-48,w:120,h:36,act:()=>{devMenu=false;},lab:'閉じる'}];}
 function drawRank(fs){
@@ -3197,7 +3289,7 @@ cv.addEventListener('pointerup',e=>{
   if(!startHold||devMenu){startHold=null;return;}
   const held=performance.now()-startHold.t,dragged=startHold.drag,startHold0=startHold;startHold=null;if(dragged)return;   /* v7.1：号外をスワイプした時はリトライしない */
   if(held<DEV_HOLD&&state==='title'){const k=titleBtnAt(startHold0.x,startHold0.y);if(k==='story'){goLandscape();start();}else if(k==='endless'){goLandscape();startEndless();}}   /* v8.0：ボタンで選ぶ */
-  else if(held<DEV_HOLD&&state==='over'&&overT>1.8){goLandscape();retry();}
+  else if(held<DEV_HOLD&&state==='over'&&overT>1.8){if(!towerDone())TWR.skip=true;else{goLandscape();retry();}}   /* v8.2：積み上げ演出中のタップはスキップ */
 });
 cv.addEventListener('pointercancel',e=>{startHold=null;NT.delete(e.pointerId);if(NT.size<2)ntPinch=null;});
 function ntUp(e){NT.delete(e.pointerId);if(NT.size<2)ntPinch=null;for(const v of NT.values()){v.drag=true;}}   // 2本指→1本指に戻っても、残った指はそのまま移動（リトライしない）
@@ -3236,7 +3328,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyE'&&state==='title'){startEndless();return;}
   if(e.code==='Space'||e.code==='Enter'){e.preventDefault();
     if((state==='title'||(state==='over'&&overT>1.8))&&e.shiftKey){openDev();return;}
-    if(state==='title')start();else if(state==='over'){if(overT>1.8)retry();}else if(state==='play'&&GCUT)gcutNext();else gaugePress();}
+    if(state==='title')start();else if(state==='over'){if(overT>1.8){if(!towerDone())TWR.skip=true;else retry();}}else if(state==='play'&&GCUT)gcutNext();else gaugePress();}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
 // iPhone Safari は touchend でないと音が鳴らない端末があるので念のため
