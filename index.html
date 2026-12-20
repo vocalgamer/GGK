@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v8.2';
+const VERSION='v8.4';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -435,7 +435,7 @@ const GHOST_DID={
   bar:[['o','バーに当てといたで。貸しや',2.4],['g','ほんとかよ…',1.6]],
   mongol:[['o','違う。モンゴルマンや。ちゃんとモミアゲがあるやろ？',3.2],['g','そんなん知るか！なにが”ちゃんと”だよ！',2.4]]};   /* v7.8 */
 function ghostDid(key){
-  if(state!=='play'||bonus||!GHOST_DID[key])return;
+  if(state!=='play'||bonus||gameMode==='endless'||!GHOST_DID[key])return;   /* v8.4：ひたすらモードは背後霊の白状なし */
   const L=GHOST_DID[key].map(l=>l.slice());
   if(inv&&inv.type==='ossan'){if(inv.ph!=='leave'&&!inv.lines.length&&!inv.bub){inv.lines=L;inv.lt=0.2;}return;}   /* もう出ていれば、その場で白状 */
   if(gcamCD>0&&key!=='mongol'&&key!=='goalwalk'&&key!=='shrink'&&key!=='bigGoal'&&key!=='blackout')return;   /* 何度も出すぎないように（ポスト・タライ等は10秒に1回） */
@@ -458,7 +458,7 @@ function updGhostCam(dt){
 }
 function updInv(dt){
   updGhostCam(dt);
-  if(state==='play'&&!inv&&!GCUT&&teamBanner<=0&&bossBanner<=0&&!shooters.every(s=>s.state==='gone')){invT-=dt;if(invT<=0){startInv();invT=rand(16,24);}}
+  if(state==='play'&&gameMode!=='endless'&&!inv&&!GCUT&&teamBanner<=0&&bossBanner<=0&&!shooters.every(s=>s.state==='gone')){invT-=dt;if(invT<=0){startInv();invT=rand(16,24);}}
   poopT=Math.max(0,poopT-dt);
   for(const pp of poops){pp.t+=dt;
     if(!pp.back){const u=pp.t/pp.T;if(u>=1&&!pp.dead){if(state==='play')hitPoop(pp);else pp.dead=true;}}
@@ -606,7 +606,7 @@ function zoneK(){return fever>0?1.35:1;}   // フィーバー中は判定の輪�
 function fanfare(){[523,659,784,1047].forEach((f,i)=>tone(f,0.22,'square',0.12,null,i*0.08));tone(1047,0.6,'triangle',0.15,null,0.32);}
 function burstConfetti(n){const cols=['#ff4a6a','#ffd23a','#4ad0ff','#7aff6a','#ff9a3a','#c77aff','#fff'];
   for(let i=0;i<n;i++)confetti.push({x:rand(0,W),y:rand(-H*0.3,-10),vx:rand(-40,40),vy:rand(80,200),r:rand(0,6.3),vr:rand(-8,8),c:pickL(cols),w:rand(5,10),life:rand(2.5,4)});}
-function startFever(){fever=10;bigShout={txt:'GGKフィーバー!!',t:1.6,col:'#ffd23a'};fanfare();burstConfetti(160);crowd(0.8,0.2);
+function startFever(){fever=10;bigShout={txt:'GGKフィーバー!!',t:1.2,col:'#ffd23a',low:true};   /* v8.3：真ん中に大きく出さず、ゴールより下に */fanfare();burstConfetti(160);crowd(0.8,0.2);
   comment('実況：出たァ！GGKフィーバー！もう誰にも止められない！');ggkSay('全部まとめて弾き返してやるァ！！',2);for(let i=0;i<3;i++)fw.push({x:rand(0.15,0.85),y:1,vy:rand(0.35,0.5),t:-i*0.3,col:pickL(['255,200,80','255,120,160','140,220,255']),burst:false,ps:[]});}
 // セーブのたびに呼ぶ：コンボ倍率・擬音・衝撃波・ズーム・連鎖パワーを決める
 function hajike(b,cx,cy,kmh,mode,diving,pts){
@@ -630,7 +630,7 @@ function hajike(b,cx,cy,kmh,mode,diving,pts){
 function updHajike(dt){
   if(comboT>0){comboT-=dt;if(comboT<=0){if(combo>=5)popText(`${combo}コンボ終了`,0,GH+1.0,KZ,'#9fe',24,1.0);combo=0;}}
   comboPop=Math.max(0,comboPop-dt);zoom*=Math.pow(0.004,dt);speedLn=Math.max(0,speedLn-dt);crowdJump=Math.max(0,crowdJump-dt*0.8);dramaT=Math.max(0,dramaT-dt);
-  if(fever>0){fever-=dt;if(fever<=0){fever=0;popText('フィーバー終了',0,GH+1.2,KZ,'#ffd23a',30,1.2);}}
+  if(fever>0){fever-=dt;if(fever<=0){fever=0;popText('フィーバー終了',0,-0.5,KZ,'#ffd23a',20,1.0);}}
   for(const s of shock)s.t+=dt;shock=shock.filter(s=>s.t<0.42);
   for(const c of confetti){c.x+=c.vx*dt+Math.sin(time*3+c.r)*30*dt;c.y+=c.vy*dt;c.r+=c.vr*dt;c.life-=dt;}confetti=confetti.filter(c=>c.life>0&&c.y<H+20);
   if(bigShout){bigShout.t-=dt;if(bigShout.t<=0)bigShout=null;}
@@ -645,7 +645,8 @@ function drawHajikeHUD(){
   // フィーバー：画面のふちがゆっくり虹色に（点滅なし）
   if(fever>0&&state==='play'){const hue=(time*60)%360,gr=g.createRadialGradient(W/2,H/2,Math.min(W,H)*0.35,W/2,H/2,Math.max(W,H)*0.75);
     gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,`hsla(${hue},100%,60%,0.35)`);g.fillStyle=gr;g.fillRect(0,0,W,H);
-    txt('GGKフィーバー',W/2,H*0.13,30*sm,`hsl(${hue},100%,70%)`);g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(W/2-90*sm,H*0.13+20*sm,180*sm,8*sm);g.fillStyle='#ffd23a';g.fillRect(W/2-90*sm,H*0.13+20*sm,180*sm*fever/10,8*sm);}
+    /* v8.3：フィーバー表示は画面の真ん中から左上HUDの下へ（小さく・球の邪魔をしない） */
+    const fy=164*sm;txt('フィーバー中',20,fy,15*sm,`hsl(${hue},100%,72%)`,'left');g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(20,fy+11*sm,120*sm,6*sm);g.fillStyle='#ffd23a';g.fillRect(20,fy+11*sm,120*sm*fever/10,6*sm);}
   // スピード線
   if(speedLn>0){g.strokeStyle=`rgba(255,255,255,${speedLn*1.4})`;g.lineWidth=2;g.beginPath();
     for(let i=0;i<36;i++){const a=i/36*Math.PI*2+i*0.37,r1=Math.max(W,H)*0.42,r2=Math.max(W,H)*0.75;g.moveTo(zoomX+Math.cos(a)*r1,zoomY+Math.sin(a)*r1);g.lineTo(zoomX+Math.cos(a)*r2,zoomY+Math.sin(a)*r2);}g.stroke();}
@@ -691,7 +692,7 @@ function updEndless(dt){
   const zako=shooters.filter(s=>!s.boss&&s.state!=='ko').length,want=3+(saves>=15?1:0)+(saves>=45?1:0)+(saves>=100?1:0);   // 3人→6人
   if(zako<want){eZakoT-=dt;if(eZakoT<=0){shooters.push(newShooterE(false));eZakoT=lerp(3.0,1.0,eD())*rand(0.8,1.2);}}   // 序盤は補充がゆっくり（一息つける）
   if(saves>=eBossNext&&!shooters.some(s=>s.boss)&&!GCUT){eBossNext+=30;const b=newShooterE(true);eBossTm=b.tm;shooters.push(b);bossOut=true;bossBanner=2.2;spawnT=Math.max(spawnT,2.0);
-    comment(`${TEAMS[b.tm].boss}「${pickL(BOSS_LINES)}」`);bossIntro();crowd(0.5,0.08);}
+    comment(`${TEAMS[b.tm].boss}「${pickL(BOSS_LINES)}」`);crowd(0.5,0.08);}   /* v8.4：ひたすらモードはボス登場のカットイン（クリック待ち）なし */
   if(!shooters.some(s=>s.boss))bossOut=false;
 }
 // ---------- shooters ----------
@@ -1224,7 +1225,7 @@ function goal(b){
   if(bonus){bonusGoal(b);return;}   /* v4.4：ボーナス面は失点してもゲームオーバーにならない */
   if(devInv){b.state='net';netB={x:b.pos.x-GX,y:b.pos.y,a:1};popText('失点（無敵中）',0,GH+1.0,KZ,'#ffd34a',30,1.0);return;}
   // VAR判定（1試合1回だけ・25%でノーゴール）
-  if(!varUsed&&!b.skin&&saves>=5&&varNear(b)<1.0&&Math.random()<0.5){varUsed=true;state='var';varT=0;varBall=b;b.state='net';netB={x:b.pos.x-GX,y:b.pos.y,a:1};startVAR(b);sfx.var();comment('実況：おっと…グローブの先、ギリギリ！ここでVARが入ります！');return;}   /* v4.6：惜しい失点の時だけ。くだらない理由でノーゴールのサービス */
+  if(!varUsed&&gameMode==='story'&&!b.skin&&saves>=5&&varNear(b)<1.0&&Math.random()<0.5){varUsed=true;state='var';varT=0;varBall=b;b.state='net';netB={x:b.pos.x-GX,y:b.pos.y,a:1};startVAR(b);sfx.var();comment('実況：おっと…グローブの先、ギリギリ！ここでVARが入ります！');return;}   /* v4.6：惜しい失点の時だけ。くだらない理由でノーゴールのサービス */
   b.state='net';state='over';overT=0;slow=0.28;flash=0.6;shake=14;lastGoalType=b.type;lastGoalThing=thingOf(b);
   netB={x:b.pos.x-GX,y:b.pos.y,a:1};
   if(gameMode==='endless'){if(saves>ebest){ebest=saves;newBest=true;try{localStorage.setItem('ggk_ebest',ebest);}catch(e){}}   /* v8.0：ひたすらモードは別記録＋ランキング */
@@ -1292,7 +1293,7 @@ function drawTaraiShape(cx,by,S,rot,tilt){
   g.strokeStyle='rgba(30,34,40,0.8)';g.lineWidth=Math.max(1,S*0.012);g.beginPath();g.moveTo(-wT,-h);g.lineTo(-wB,0);g.moveTo(wT,-h);g.lineTo(wB,0);g.stroke();
   g.restore();}
 function updEvents(dt){
-  if(state==='play'&&(gameMode==='endless'?saves>=5:team>=1)&&!bonus&&!GCUT){evT-=dt;if(evT<=0&&!ev){startEvent();evT=rand(14,22);}}
+  if(state==='play'&&gameMode==='story'&&team>=1&&!bonus&&!GCUT){evT-=dt;if(evT<=0&&!ev){startEvent();evT=rand(14,22);}}
   if(state==='play'&&gameMode==='story'&&TEAMS[team].tarai&&!bonus){taraiT-=dt;if(taraiT<=0){dropTarai();taraiT=rand(6,9);}}
   if(ev){ev.t+=dt;
     if(ev.type==='goalwalk'){const e=Math.min(1,ev.t/1,(ev.dur-ev.t)/1);GX=Math.sin(ev.t*1.3)*1.6*Math.max(0,e);}
@@ -1327,7 +1328,7 @@ function updEvents(dt){
 function updV09(dt){
   updGag(dt);
   const dec=v=>Math.max(0,v-dt);
-  if(state==='play'&&!bonus&&!mongol&&saves>=mongolAt&&!GCUT){mongol=true;mongolSeq={t:0,step:0};   /* v7.6：モンゴルマン化 */
+  if(state==='play'&&!bonus&&gameMode==='story'&&!mongol&&saves>=mongolAt&&!GCUT){mongol=true;mongolSeq={t:0,step:0};   /* v7.6：モンゴルマン化 */
     const hp=headPos();sparks(hp.x,hp.y+0.2,KZ,26,'240,240,240',0.06);dust(hp.x,hp.y+0.1,KZ,10,'230,230,230');tone(520,0.12,'square',0.1,1040);noise(0.25,0.4,1200,0.7);
     popText('ポンッ！',hp.x,hp.y+0.7,KZ,'#fff',30,0.9);}
   if(mongolSeq&&state==='play'){const q=mongolSeq;q.t+=dt;
