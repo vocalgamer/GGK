@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v9.3';
+const VERSION='v9.4';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -2789,7 +2789,8 @@ function drawGGKCut(){
   // 胸から上の絵（下端は帯の下端にそろえる）
   g.globalAlpha=1;const px=-pw+ez*(pw+W*0.03),py=by+bh+sl*0.5-ph;
   g.save();g.beginPath();g.rect(0,0,W,by+bh+sl*0.5);g.clip();
-  if(img)g.drawImage(img,px,py,pw,ph);else drawGGKPortrait(px,py,pw,ph,EX);
+  if(img){if(EX==='fire'){const fx=px+pw*0.5,fy=py+ph*0.36,fr=pw*0.62,f=g.createRadialGradient(fx,fy,0,fx,fy,fr);f.addColorStop(0,'rgba(255,200,40,0.85)');f.addColorStop(0.6,'rgba(255,80,0,0.45)');f.addColorStop(1,'rgba(255,40,0,0)');g.fillStyle=f;g.beginPath();g.arc(fx,fy,fr,0,Math.PI*2);g.fill();}   /* v9.4：ChatGPTの絵でも燃える顔の後ろに炎の光 */
+    g.drawImage(img,px,py,pw,ph);}else drawGGKPortrait(px,py,pw,ph,EX);
   g.restore();
   // 名前とつぶやき
   g.globalAlpha=ez;const tx=px+pw+W*0.02,maxW=W-tx-W*0.04,nm=BOSS?curBoss():ggkName(),ns=Math.max(13,bh*0.12);
