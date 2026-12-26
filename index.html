@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v11.2';
+const VERSION='v11.3';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -2342,8 +2342,8 @@ function drawHUD(){
     const sub=titleSub,top=Math.max(4,H*0.012);
     // ロゴ：メイン画面は大きく（ボタンの上いっぱい）、モード画面は上に小さく
     let lb;
-    {const maxH=sub?Math.min(H*(PH?0.22:0.24),190*s):btnTop-top-(PH?14:26)*s,ar=lgOK?tlg.naturalWidth/tlg.naturalHeight:3;let lh=maxH,lw=lh*ar;if(lw>W*(sub?0.5:0.8)){lw=W*(sub?0.5:0.8);lh=lw/ar;}
-      const ly=sub?top:Math.max(top,(btnTop-(PH?10:20)*s-lh)*0.55),lx=W/2-lw/2+shiv,bob=Math.sin(time*2.2)*lh*0.012;lb=ly+lh;
+    {/* v11.3：メインのロゴを小さく（高さは画面の36%まで・幅58%まで） */const maxH=sub?Math.min(H*(PH?0.22:0.24),190*s):Math.min(H*0.36,btnTop-top-(PH?14:26)*s),ar=lgOK?tlg.naturalWidth/tlg.naturalHeight:3;let lh=maxH,lw=lh*ar;if(lw>W*(sub?0.5:0.58)){lw=W*(sub?0.5:0.58);lh=lw/ar;}
+      const ly=sub?top:top+(PH?4:14)*s,   /* v11.3：メインも上寄せ（背景のGGKの顔を隠さない） */lx=W/2-lw/2+shiv,bob=Math.sin(time*2.2)*lh*0.012;lb=ly+lh;
       if(lgOK){g.drawImage(tlg,lx,ly+bob,lw,lh);if(sub)txt(VERSION,W-Math.max(8,12*s),top+Math.max(10,14*s),Math.max(11,14*s),'#fff','right');else txt(VERSION,Math.min(W-70*s,lx+lw+6*s),ly+lh*0.1,Math.max(12,18*s),'#fff','left');}
       else{txt('俺はGGK！',W/2+shiv,ly+lh/2,Math.min(lh*0.7,96*s),'#c8f02c');txt(VERSION,W-Math.max(8,12*s),top+Math.max(10,14*s),Math.max(11,14*s),'#fff','right');}}
     if(sub){   // モード画面：見出し＋遊び方＋記録（半透明の板の上）
