@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v9.8';
+const VERSION='v10.0';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -1112,6 +1112,7 @@ function updKeeper(dt){
   const ks=KS();if(K.daze>0)K.daze-=dt;
   autoDive();
   if(K.mode==='stand'){
+    if(state==='over'){K.vx=0;K.vs=0;K.runA=false;return;}   /* v9.9：ゴールされた後はその場から動かない（カーソルで横に滑っていた） */
     const run=RUN*(awake>0?1.5:1);   // v3.7：ふらふら（★）は見た目だけ。動きは遅くならない
     const tx=clamp(ptr.x,-4.6,4.6),dx=tx-K.x,sp=run*dt;let mv=clamp(dx,-sp,sp);
     // スプリンクラー中は足元ツルツル（慣性で滑る）
@@ -1551,7 +1552,7 @@ function update(dt){
   const kx=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0),ky=(keys.ArrowUp||keys.KeyW?1:0)-(keys.ArrowDown||keys.KeyS?1:0);
   if(kx||ky){ptr.x=clamp(ptr.x+kx*7*dt,-5.5,5.5);ptr.y=clamp(ptr.y+ky*4*dt,0.1,2.9);}
   if(state!=='title')updKeeper(kdt);
-  if(awake>0){awake-=dt;heat=Math.max(0,awake/GGK_DUR*100);   /* v7.4：太鼓の連打は廃止→巨人専用BGM */
+  if(awake>0){if(!GCUT)awake-=dt;   /* v10.0：カットイン中はGGKモードのゲージを減らさない */heat=Math.max(0,awake/GGK_DUR*100);   /* v7.4：太鼓の連打は廃止→巨人専用BGM */
     if(Math.random()<dt*10){const h=headPos();parts.push({x:h.x+rand(-0.1,0.1),y:h.y,z:KZ,vx:rand(-0.5,0.5),vy:rand(1,2),vz:0,life:0.6,max:0.6,col:'255,255,255',sz:0.06,gr:-1});}
     if(awake<=0){awake=0;heat=0;ggkSay('ふぅ…元に戻った。',0);}}
   if(state==='play'||state==='var'){
@@ -1578,7 +1579,7 @@ function update(dt){
   for(const t of texts){t.life-=dt;t.sy-=dt*40;}
   texts=texts.filter(t=>t.life>0);
   netB.a*=Math.pow(0.1,dt);
-  say.t=Math.max(0,say.t-dt);ticker.t=Math.max(0,ticker.t-dt);if(GCUT){GCUT.t+=dt;if(GCUT.cl!==undefined){GCUT.cl-=dt;if(GCUT.cl<=0)GCUT=null;}}else{teamBanner=Math.max(0,teamBanner-dt);bossBanner=Math.max(0,bossBanner-dt);}   // v3.4：カットインが終わってから帯（チーム名・BOSS登場）
+  say.t=Math.max(0,say.t-dt);ticker.t=Math.max(0,ticker.t-dt);if(GCUT){GCUT.t+=dt;if(GCUT.cl!==undefined){GCUT.cl-=dt;if(GCUT.cl<=0)GCUT=null;}else if(GCUT.t-(GCUT.st||0)>=GCUT_AUTO)gcutNext();}else{teamBanner=Math.max(0,teamBanner-dt);bossBanner=Math.max(0,bossBanner-dt);}   // v3.4：カットインが終わってから帯（チーム名・BOSS登場）
 }
 function updBall(b,dt){
   b.prev={x:b.pos.x,y:b.pos.y,z:b.pos.z};b.life+=dt;
@@ -2732,7 +2733,7 @@ function drawAnimFrame(code,i,X,Y,sc,o){const it=ANI[code],m=ANIM_META.sheets[co
     g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
     const put=(t,y,fs,maxW,lw)=>{g.save();g.translate(0,y);g.font=`900 ${fs}px ${FONT}`;const tw=g.measureText(t).width;if(tw>maxW)g.scale(maxW/tw,1);
       g.lineWidth=fs*lw;g.strokeStyle='#fff';g.strokeText(t,0,0);g.fillStyle='#111';g.fillText(t,0,0);g.restore();};
-    put(name,-L*0.1,L*0.17,L*0.5,0.26);put(num,L*0.14,L*(num.length>2?0.2:0.26),L*0.45,0.17);}
+    put(name,-L*0.1,L*0.14,L*0.42,0.26);put(num,L*0.13,L*(num.length>2?0.18:0.23),L*0.4,0.17);   /* v9.9：背中からはみ出さないよう少し小さく */}
   g.restore();}
 /* いまの状態から、描くコマを選ぶ：{c:シート,i:コマ,flip,pel:腰を基準にするか} */
 function animPick(){const ks=KS(),u=t=>Math.min(7,Math.max(0,Math.floor(t)));
@@ -2930,6 +2931,8 @@ function ggkDialog(lines){const steps=lines.map(l=>({who:l[0],txt:l[1],ex:l[2],d
   ggkCut(steps[0].txt,steps[0].ex,steps.reduce((a,s)=>a+s.d,0)+0.3);GCUT.steps=steps;}
 function gcutStep(){if(!GCUT||!GCUT.steps)return null;return GCUT.steps[Math.min(GCUT.si||0,GCUT.steps.length-1)];}
 /* v6.1：GGKのカットインは勝手に進まない。クリック／タップ／Space・Enterで次のセリフ、最後のセリフで閉じる */
+/* v10.0：カットインのセリフは2.5秒で自動で次へ（クリック／タップでもすぐ次へ）。押し忘れが多かったため（v6.1の「クリックだけで進む」から変更） */
+const GCUT_AUTO=2.5;
 function gcutNext(){if(!GCUT||GCUT.cl!==undefined)return true;if(GCUT.t<0.35)return true;
   if(GCUT.steps&&(GCUT.si||0)<GCUT.steps.length-1){GCUT.si=(GCUT.si||0)+1;GCUT.st=GCUT.t;tone(900,0.05,'square',0.04);return true;}
   GCUT.cl=0.25;tone(700,0.05,'square',0.04);return true;}
