@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v10.9';
+const VERSION='v11.0';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -2317,22 +2317,28 @@ function drawHUD(){
     const s=uiS(),shiv=Math.sin(time*1.7)>0.85?rand(-3,3):0;
     /* v6.6：スマホ横画面は文字が大きいので、上から順に積む配置 */
     const ty0=PH?H*0.17:H*0.26,ts=PH?78:96,L=PH?(TOUCH?[ty0+56*s,ty0+92*s,ty0+124*s,ty0+160*s,ty0+190*s]:[ty0+56*s,ty0+88*s,ty0+114*s,ty0+140*s,ty0+170*s,ty0+198*s]):null;
-    if(lgOK){   // ロゴは画面の上端から説明の1行目の少し上まで（幅は画面の70%まで）。ときどきブルッと震える
-      const bot=(PH?L[0]:H*0.26+78*s)-16*s,top=Math.max(6,H*0.015),ar=tlg.naturalWidth/tlg.naturalHeight;let lh=bot-top,lw=lh*ar;if(lw>W*0.7){lw=W*0.7;lh=lw/ar;}
-      const lx=W/2-lw/2+shiv,ly=bot-lh,bob=Math.sin(time*2.2)*lh*0.012;g.drawImage(tlg,lx,ly+bob,lw,lh);
-      txt(VERSION,Math.min(W-30*s,lx+lw+6*s),ly+lh*0.12,Math.max(12,18*s),'#fff');}
+    /* 説明の各行のy。Y[0]＝ひとこと、Y[1..]＝操作、最後の2つ＝ルール */
+    let Y=PH?L.slice():(TOUCH?[H*0.26+78*s,H*0.47+6*s,H*0.47+44*s,H*0.47+90*s,H*0.47+124*s]:[H*0.26+78*s,H*0.47,H*0.47+28*s,H*0.47+56*s,H*0.47+90*s,H*0.47+118*s]);
+    if(lgOK){   /* v11.0：ロゴを大きく。説明の行はつめてボタンの上に寄せ、空いた上の部分いっぱいにロゴ（幅は画面の78%まで）。ときどきブルッと震える */
+      const O=PH?L.map(v=>v-L[0]):(TOUCH?[0,42,78,114,146]:[0,38,64,90,122,150]).map(v=>v*s);
+      const btnTop=H*(PH?0.77:0.82)-Math.max(44,62*s)/2,last=btnTop-(PH?14:20)*s,top=Math.max(4,H*0.012),ar=tlg.naturalWidth/tlg.naturalHeight;
+      let lb=last-O[O.length-1]-(PH?16:22)*s;   // ロゴの下端（ひとことの行の少し上）
+      let lh=lb-top,lw=lh*ar;if(lw>W*0.78){lw=W*0.78;lh=lw/ar;lb=top+lh;}
+      Y=O.map(v=>lb+(PH?16:22)*s+v);
+      const lx=W/2-lw/2+shiv,ly=lb-lh,bob=Math.sin(time*2.2)*lh*0.012;g.drawImage(tlg,lx,ly+bob,lw,lh);
+      txt(VERSION,Math.min(W-34*s,lx+lw+4*s),ly+lh*0.1,Math.max(12,18*s),'#fff');}
     else{txt('俺はGGK！',W/2+shiv,ty0,ts*s,'#c8f02c');
       txt(VERSION,W/2+Math.min((PH?215:260)*s,W*0.42),ty0-(PH?38:46)*s,22*s,'#fff');}
-    txt('1点でも入ったら即終了。キャッチして、投げて、全員ぶっ飛ばせ！',W/2,PH?L[0]:H*0.26+78*s,21*s,'#fff');
+    txt('1点でも入ったら即終了。キャッチして、投げて、全員ぶっ飛ばせ！',W/2,Y[0],21*s,'#fff');
     if(TOUCH){   // スマホはタッチ操作の説明だけ大きめに
-      txt('指でなぞる：グローブがそこへ（指の少し上）',W/2,PH?L[1]:H*0.47+6*s,22*s,'#dfe');
-      txt('しゃがむ・跳ぶ・飛びつくは自動　キャッチしたらタップで返球',W/2,PH?L[2]:H*0.47+44*s,22*s,'#dfe');
+      txt('指でなぞる：グローブがそこへ（指の少し上）',W/2,Y[1],22*s,'#dfe');
+      txt('しゃがむ・跳ぶ・飛びつくは自動　キャッチしたらタップで返球',W/2,Y[2],22*s,'#dfe');
     }else{
-      txt('マウス：グローブを構える位置（しゃがむ・ジャンプ・横っ飛びは自動）',W/2,PH?L[1]:H*0.47,18*s,'#dfe');
-      txt('クリック：キャッチした球を投げ返す　スマホ：指でなぞる／タップで返球',W/2,PH?L[2]:H*0.47+28*s,18*s,'#dfe');
-      txt('キーボード：矢印で構え位置　Space：投げ返す',W/2,PH?L[3]:H*0.47+56*s,18*s,'#dfe');
+      txt('マウス：グローブを構える位置（しゃがむ・ジャンプ・横っ飛びは自動）',W/2,Y[1],18*s,'#dfe');
+      txt('クリック：キャッチした球を投げ返す　スマホ：指でなぞる／タップで返球',W/2,Y[2],18*s,'#dfe');
+      txt('キーボード：矢印で構え位置　Space：投げ返す',W/2,Y[3],18*s,'#dfe');
     }
-    const r1=PH?L[L.length-2]:H*0.47+90*s,r2=PH?L[L.length-1]:H*0.47+(TOUCH?124:118)*s,rf=PH?17*s:17*s*(TOUCH?1.3:1);
+    const r1=Y[Y.length-2],r2=Y[Y.length-1],rf=PH?17*s:17*s*(TOUCH?1.3:1);
     txt('◎ 内側の円にグローブが触れたらキャッチ（緑）、外側の輪に触れたら弾く（黄）！点線は枠外',W/2,r1,rf,'#ffe9a0');
     txt('投げ返して敵のエネルギーを削れ！輪が満ちた瞬間の剛速返球なら一撃KO！',W/2,r2,rf,'#ffb36b');
     for(const b of titleBtns()){const hov=inR(b,devMX,devMY),pul=0.5+0.5*Math.sin(time*5);   /* v8.0：モード選択 */
