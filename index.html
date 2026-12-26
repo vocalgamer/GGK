@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v10.8';
+const VERSION='v10.9';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -2309,12 +2309,20 @@ function drawHUD(){
     g.globalAlpha=1;
   }
   if(state==='title'){
-    g.fillStyle='rgba(0,0,0,0.45)';g.fillRect(0,0,W,H);
+    /* v10.9：タイトル画面はChatGPTの背景イラスト（画面いっぱいに切り抜き）＋ロゴ。読み込めない時は今まで通り（競技場＋文字のタイトル） */
+    const tbg=TITLE_IMG.bg,tlg=TITLE_IMG.logo,bgOK=tbg.complete&&tbg.naturalWidth>0,lgOK=tlg.complete&&tlg.naturalWidth>0;
+    if(bgOK){const k=Math.max(W/tbg.naturalWidth,H/tbg.naturalHeight),bw=tbg.naturalWidth*k,bh=tbg.naturalHeight*k;g.drawImage(tbg,(W-bw)/2,(H-bh)/2,bw,bh);
+      const dg=g.createLinearGradient(0,0,0,H);dg.addColorStop(0,'rgba(0,0,0,0.25)');dg.addColorStop(0.32,'rgba(0,0,0,0.5)');dg.addColorStop(1,'rgba(0,0,0,0.62)');g.fillStyle=dg;g.fillRect(0,0,W,H);}   // 説明の文字が読めるように暗く（上のロゴの所は薄め）
+    else{g.fillStyle='rgba(0,0,0,0.45)';g.fillRect(0,0,W,H);}
     const s=uiS(),shiv=Math.sin(time*1.7)>0.85?rand(-3,3):0;
     /* v6.6：スマホ横画面は文字が大きいので、上から順に積む配置 */
     const ty0=PH?H*0.17:H*0.26,ts=PH?78:96,L=PH?(TOUCH?[ty0+56*s,ty0+92*s,ty0+124*s,ty0+160*s,ty0+190*s]:[ty0+56*s,ty0+88*s,ty0+114*s,ty0+140*s,ty0+170*s,ty0+198*s]):null;
-    txt('俺はGGK！',W/2+shiv,ty0,ts*s,'#c8f02c');
-    txt(VERSION,W/2+Math.min((PH?215:260)*s,W*0.42),ty0-(PH?38:46)*s,22*s,'#fff');
+    if(lgOK){   // ロゴは画面の上端から説明の1行目の少し上まで（幅は画面の70%まで）。ときどきブルッと震える
+      const bot=(PH?L[0]:H*0.26+78*s)-16*s,top=Math.max(6,H*0.015),ar=tlg.naturalWidth/tlg.naturalHeight;let lh=bot-top,lw=lh*ar;if(lw>W*0.7){lw=W*0.7;lh=lw/ar;}
+      const lx=W/2-lw/2+shiv,ly=bot-lh,bob=Math.sin(time*2.2)*lh*0.012;g.drawImage(tlg,lx,ly+bob,lw,lh);
+      txt(VERSION,Math.min(W-30*s,lx+lw+6*s),ly+lh*0.12,Math.max(12,18*s),'#fff');}
+    else{txt('俺はGGK！',W/2+shiv,ty0,ts*s,'#c8f02c');
+      txt(VERSION,W/2+Math.min((PH?215:260)*s,W*0.42),ty0-(PH?38:46)*s,22*s,'#fff');}
     txt('1点でも入ったら即終了。キャッチして、投げて、全員ぶっ飛ばせ！',W/2,PH?L[0]:H*0.26+78*s,21*s,'#fff');
     if(TOUCH){   // スマホはタッチ操作の説明だけ大きめに
       txt('指でなぞる：グローブがそこへ（指の少し上）',W/2,PH?L[1]:H*0.47+6*s,22*s,'#dfe');
@@ -2725,6 +2733,7 @@ const ANI={};for(const k in ANIM_META.sheets){const it={f:'anim_'+k,w:0,h:0,ok:0
   fits=i=>!aw||(i.width===aw[0]&&i.height===aw[1]);
   im.onload=()=>{it.w=im.width;it.h=im.height;if(fits(im))it.ok=1;else{it.bad=1;console.warn('GGK anim: img/anim/'+k+'.png の版が違います',im.width,im.height,aw);}};im.src='img/anim/'+k+'.png?v='+VERSION;it.img=im;
   t.onload=()=>{if(fits(t))it.tok=1;else{it.bad=1;it.ok=0;console.warn('GGK anim: img/anim/'+k+'_t.png の版が違います');}};t.src='img/anim/'+k+'_t.png?v='+VERSION;it.timg=t;ANI[k]=it;}
+const TITLE_IMG={bg:new Image(),logo:new Image()};TITLE_IMG.bg.src='img/etc/title_bg.jpg?v='+VERSION;TITLE_IMG.logo.src='img/etc/title_logo.png?v='+VERSION;   /* v10.9：タイトル画面の絵（ChatGPT） */
 function aniOK(){for(const k in ANI)if(!ANI[k].ok)return false;return true;}
 let AE={n:'',t0:-9};function animEv(n){AE={n,t0:time};}   /* キャッチ・返球・金だらい・喜び・失点のコマ送りのきっかけ */
 /* 1コマを描く。基準点（腰／o.feet＝足の裏）を(X,Y)に置く。o.back＝背中に名前とセーブ数 */
