@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v9.5';
+const VERSION='v9.6';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -871,7 +871,9 @@ function aim(b,x,y0,z,tx,ty,tz,spd,kind,off){
   else if(kind==='drill'){sr=0.8;}
   else if(kind==='boomerang'){const T0=Math.hypot(tx-x,z-tz)/spd,dx=tx-x||1;ax+=sgn(dx)*(2*Math.abs(dx)/(T0*T0)+rand(4,7));}
   spd=Math.min(spd,HENKA[b.type]?HENKA_SPD:SPD_MAX);   // v2.3：変化シュートは15m/s（54km/h）まで   // v2.2：どの球種・イベントでも23m/s（約83km/h）を超えない
-  const T=Math.max(0.12,Math.hypot(tx-x,z-tz,ty-y0)/spd);
+  let T=Math.max(0.12,Math.hypot(tx-x,z-tz,ty-y0)/spd);
+  /* v9.6：近い所から蹴られても必ず追いつける時間を残す（最低0.8秒＋キーパーから狙いまでの横の距離1mごとに0.08秒）。遠くからのシュートの速さはそのまま */
+  {const kx=(typeof K!=='undefined'&&K&&K.c)?K.c.x:0,need=(0.8+Math.max(0,Math.abs(tx-kx)-0.9)*0.08)*Math.max(1,(z-tz)/Math.max(0.5,z-KZ));   /* キーパーの位置(KZ)に着くまでの時間で数える */if(!tz&&T<need){if(kind==='boomerang')ax=windAx+(ax-windAx)*(T*T)/(need*need);T=need;}}
   if(kind==='drill')sw=Math.PI*2*3/T;
   Object.assign(b,{x0:x,y0,z0:z,vx:(tx-x-0.5*ax*T*T)/T,vy:(ty-y0+0.5*gr*T*T)/T,vz:(tz-z)/T,ax,gr,A,k,T,bh,bn,sr,sw,ty0:ty});
 }
@@ -1078,6 +1080,8 @@ function dive(){
 }
 /* v6.2：操作はシンプルに「グローブを構える位置」だけ。しゃがみ・ジャンプ・横っ飛びは全部自動。
    狙っている球（構えた位置の近くに来る球）が着弾0.3秒前になっても、走って手を伸ばすだけでは届かない時に、自動でそこへ飛びつく（高い所＝ジャンプ、低い所＝横っ飛びで寝そべる） */
+/* v9.6：上に伸ばした腕が長すぎたので、真上へのリーチを75%に（横はそのまま・斜めはその間）。届かない高さは自動ジャンプで取る */
+const UPK=(vx,vy)=>{const L=Math.hypot(vx,vy);return L<1e-6?1:1-0.25*Math.max(0,vy/L);};
 function autoDive(){
   if(state!=='play'||holding())return;
   if(K.mode!=='stand'&&K.mode!=='rise'&&K.mode!=='land'&&K.mode!=='down')return;
@@ -1088,9 +1092,9 @@ function autoDive(){
     if(Math.hypot(b.cross.x-px,b.cross.y-py)>1.3)continue;   /* 構えた位置の近くに来る球だけ（別の球を狙っている時は飛ばない） */
     const sp=RUN*(awake>0?1.5:1)*rem,kx=K.mode==='stand'?K.x+clamp(clamp(px,-4.6,4.6)-K.x,-sp,sp):K.c.x;
     const cr=clamp((0.85-py)/0.6,0,1),shy=(1.0-cr*0.5)*ks+0.45*ks;
-    if(Math.hypot(px-kx,py-shy)<=0.92*ks)continue;
+    if(Math.hypot(px-kx,py-shy)<=0.92*ks*UPK(px-kx,py-shy))continue;
     /* v8.1：立ったまま手を伸ばしたグローブが球の輪（外側の円）にかかるなら飛ばない（届くのに勝手に横っ飛びして決められていた） */
-    let vx=px-kx,vy=py-shy;const L=Math.hypot(vx,vy),Rh=0.85*ks;if(L>Rh){vx*=Rh/L;vy*=Rh/L;}
+    let vx=px-kx,vy=py-shy;const L=Math.hypot(vx,vy),Rh=0.85*ks*UPK(vx,vy);if(L>Rh){vx*=Rh/L;vy*=Rh/L;}
     const hr=OUTER*Math.max(1,b.rs*0.7)*zoneK()+0.1*ks-0.05,gx=kx+vx,gy=shy+vy;
     if(Math.hypot(b.cross.x-(gx-0.12*ks),b.cross.y-gy)<hr||Math.hypot(b.cross.x-(gx+0.12*ks),b.cross.y-gy)<hr)continue;
     /* v8.1：着く前に手が届かない（飛び始めが遅すぎる）横っ飛びはしない */
@@ -1122,7 +1126,7 @@ function updKeeper(dt){
     K.c={x:K.x,y:1.0*ks-K.crouch*0.5*ks+(K.runA?Math.abs(Math.sin(K.run))*0.03:0)+bob};
     K.ang=Math.PI/2-clamp(K.vs*0.025,-0.18,0.18);K.d={x:Math.cos(K.ang),y:Math.sin(K.ang)};
     const shx=K.c.x+K.d.x*0.45*ks,shy=K.c.y+K.d.y*0.45*ks;
-    let vx=ptr.x-shx,vy=ptr.y-shy;const L=Math.hypot(vx,vy),R=0.85*ks;if(L>R){vx*=R/L;vy*=R/L;}
+    let vx=ptr.x-shx,vy=ptr.y-shy;const L=Math.hypot(vx,vy),R=0.85*ks*UPK(vx,vy);if(L>R){vx*=R/L;vy*=R/L;}
     K.hands[0]={x:shx+vx-0.12*ks,y:shy+vy};K.hands[1]={x:shx+vx+0.12*ks,y:shy+vy};
     return;
   }
@@ -2041,7 +2045,7 @@ function drawKeeper(){
     for(const [shd,h,side,j] of [[shl,K.hands[0],-1,0],[shr,K.hands[1],1,1]]){
       const lat=((h.x-c.x)*p.x+(h.y-c.y)*p.y)/ks,ht=((h.y-c.y)*d.y+(h.x-c.x)*d.x)/ks,inF=clamp(1-(Math.abs(lat)-0.12)/0.3,0,1)*clamp(1-Math.abs(ht-0.25)/0.55,0,1);
       const eo=side*(0.08+0.17*inF),el={x:(shd.x+h.x)/2+p.x*eo*ks,y:(shd.y+h.y)/2+p.y*eo*ks},wr={x:lerp(el.x,h.x,0.78),y:lerp(el.y,h.y,0.78)};
-      limb(3+j,shd,el,0.32,0.2*S,ucT);limb(5+j,el,wr,0.22,0.17*S,ucT);
+      limb(5+j,el,wr,0.3,0.17*S,ucT);limb(3+j,shd,el,0.32,0.2*S,ucT);
       {const it=PT(7+j),q=pt(h),E=pt(el);if(it)spPart(it,q[0],q[1],Math.atan2(q[1]-E[1],q[0]-E[0]),0.3*S,0.29*S,{pa:-Math.PI/2});}}
   }else if(!artW){
   // ここから腕レイヤー：腕（長袖）・グローブ・キャッチしたボール
