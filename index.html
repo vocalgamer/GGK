@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v11.7';
+const VERSION='v11.9';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -2970,7 +2970,7 @@ function drawGGKCut(){
   const st=gcutStep(),EX=st?st.ex:GCUT.ex,CT=st?st.txt:GCUT.txt,BOSS=!!(st&&st.who==='b'),OSS=!!(st&&st.who==='o');   // v3.8：ボスとの交渉は1本の帯の中でセリフが入れ替わる　v11.7：o＝守護神（背後霊のおっさん）
   /* v11.7：守護神の絵。ChatGPTのカットイン絵が無い間は、背後霊の絵（ghost_*）の胸から上を切り出して使う */
   let oSrc=null;if(OSS){const ci=OSSAN_CUT_IMG[EX];if(ci)oSrc={im:ci,sx:0,sy:0,sw:ci.width,sh:ci.height};else{const it=SPI('ghost',OSSAN_FALLBACK[EX]||0);if(it)oSrc={im:it.img,sx:0,sy:0,sw:it.w,sh:it.h*0.6};}}
-  const bh=H*(PH?0.3:0.26),sl0=H*0.035,by=H-bh-sl0-4,ph=bh*1.3,img=OSS?null:GCUT_IMG[EX],   /* v8.9：カットインは画面下部の帯 */pw=OSS?(oSrc?ph*oSrc.sw/oSrc.sh:ph*0.82):img?ph*img.width/img.height:ph*0.82,sl=H*0.035;
+  const bh=H*(PH?0.3:0.26),sl0=H*0.035,by=(H-bh-sl0)/2+bh*0.12,ph=bh*1.3,img=OSS?null:GCUT_IMG[EX],   /* v11.9：試合が止まるので、カットインは画面中央の帯（絵が上にはみ出す分だけ少し下げる） */pw=OSS?(oSrc?ph*oSrc.sw/oSrc.sh:ph*0.82):img?ph*img.width/img.height:ph*0.82,sl=H*0.035;
   const LINE=OSS?'#bfe6ff':'#c8f02c';
   g.save();
   // 斜めの帯（左からすべり込む）
