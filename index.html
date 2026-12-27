@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v11.9';
+const VERSION='v12.0';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -416,7 +416,7 @@ function reset(){
   heat=0;awake=0;awakeFx=0;ksG=1;diveCombo=0;whiffs=0;kos=0;faces=0;butts=0;bestTech='';bestTechKmh=0;varUsed=false;varT=0;varBall=null;varGag=null;
   evT=18;ev=null;lastEv='';GX=0;windAx=0;pkNext=false;tarai=null;taraiT=9;pigeons=[];teamsBeaten=0;
   K.x=0;K.mode='stand';K.t=0;K.c={x:0,y:1};K.ang=Math.PI/2;K.d={x:0,y:1};K.vx=0;K.vs=0;K.runA=false;K.daze=0;K.diveSaved=true;fart.cd=rand(15,30);fart.lt=-1;fart.puffs=[];
-  ptr.x=0;ptr.y=1.3;say={txt:'',t:0,hot:0};
+  ptr.x=0;ptr.y=1.3;say={txt:'',t:0,hot:0};GCUT=null;GCUTQ=[];gcutGap=0;   /* v12.0 */
   mongol=false;mongolAt=12+(Math.random()*11|0);mongolSeq=null;
   ink=0;afroT=0;sootT=0;creamT=0;catT=0;noseT=0;baldT=0;motekiT=0;hearts=0;slowT=0;sneezeT=22;sneezeFx=0;peels=[];chicks=[];splats=[];fw=[];mission=null;cutin=null;postFace=null;
   heatHint=false;dog=null;momNext=false;teamT=0;GW=GW0;GWt=GW0;playT=0;bossStars=[];motekiShown=false;bossBanner=0;texts=[];
@@ -464,7 +464,7 @@ function ghostDid(key){
   if(state!=='play'||bonus||gameMode==='endless'||!GHOST_DID[key])return;   /* v8.4：ひたすらモードは背後霊の白状なし */
   const L=GHOST_DID[key].map(l=>l.slice());
   /* v11.7：その試合で初めての白状はカットイン（気づかれないので）。2回目からは今まで通り肩の横に出て画面下の帯で */
-  if(key!=='mongol'&&!ghostSeen[key]&&!GCUT){ghostSeen[key]=1;gcam=null;if(inv&&inv.type==='ossan'){inv.lines=[];inv.bub=null;}ggkDialog(L.map(l=>[l[0],l[1],l[0]==='o'?'tere':'shock']));return;}
+  if(key!=='mongol'&&!ghostSeen[key]&&!cutBusy()){ghostSeen[key]=1;gcam=null;if(inv&&inv.type==='ossan'){inv.lines=[];inv.bub=null;}ggkDialog(L.map(l=>[l[0],l[1],l[0]==='o'?'tere':'shock']));return;}
   if(inv&&inv.type==='ossan'){if(inv.ph!=='leave'&&!inv.lines.length&&!inv.bub){inv.lines=L;inv.lt=0.2;}return;}   /* もう出ていれば、その場で白状 */
   if(gcamCD>0&&key!=='mongol'&&key!=='goalwalk'&&key!=='shrink'&&key!=='bigGoal'&&key!=='blackout')return;   /* 何度も出すぎないように（ポスト・タライ等は10秒に1回） */
   const hp=headPos();gcam={x:hp.x+1.0,y:hp.y-0.25,side:1,alpha:0,t:0,dur:L.reduce((a,l)=>a+l[2],0)+1.2,lines:L,lt:0.35,bub:null,sw:null,used:false};gcamCD=10;
@@ -515,7 +515,7 @@ function updInv(dt){
     if(all&&I.t>2)inv=null;
   }else if(I.type==='ossan'){   /* v5.6：背後霊のおっさん。キーパーの肩の上をふわふわ付いてくる */
     ghostFollow(I,dt);
-    if(I.cutT!==undefined){I.cutT-=dt;if(I.cutT<=0&&!GCUT&&state==='play'){I.cutT=undefined;   /* v11.7：登場・背後霊セーブのカットイン */
+    if(I.cutT!==undefined){I.cutT-=dt;if(I.cutT<=0&&!cutBusy()&&state==='play'){I.cutT=undefined;   /* v11.7：登場・背後霊セーブのカットイン */
       if(I.used)ggkDialog([['o','ふんっ！！（ヘディング）','head'],...pickL(OSSAN_SAVE)]);else ggkDialog(ghostLines());}}
     if(I.ph==='enter'){I.alpha=Math.min(1,I.alpha+dt*0.8);if(I.alpha>=1){I.ph='stay';I.tt=0;}}
     else if(I.ph==='stay'){I.tt+=dt;if(I.tt>(I.used?I.useT+1.8:15)){I.ph='leave';I.lv=1.3;I.lines=[];I.bub={txt:I.used?'ほな、成仏……はせえへんけど帰るわ':'ほな、帰るわ。背中、しっかりな',t:1.8};}}
@@ -1605,8 +1605,8 @@ function drawUFO(X,Y,r){{const it=SPI('ufo',0);if(it){spDraw(it,X,Y,2.3*r/it.w,{
 function update(dt){
   /* v11.6：カットイン中は試合を止める（ボール・敵・GGK・イベント・タイマー・動きの時計 time も全部）。カットインの進行と文字の表示だけ進む。終わったらそのまま再開 */
   if(state==='play'&&GCUT){for(const t of texts){t.life-=dt;t.sy-=dt*40;}texts=texts.filter(t=>t.life>0);shake*=Math.pow(0.86,dt*60);flash=Math.max(0,flash-dt*1.6);
-    GCUT.t+=dt;if(GCUT.cl!==undefined){GCUT.cl-=dt;if(GCUT.cl<=0)GCUT=null;}else if(GCUT.t-(GCUT.st||0)>=GCUT_AUTO)gcutNext();return;}
-  time+=dt;
+    GCUT.t+=dt;if(GCUT.cl!==undefined){GCUT.cl-=dt;if(GCUT.cl<=0){GCUT=null;gcutGap=CUT_GAP;}}else if(GCUT.t-(GCUT.st||0)>=GCUT_AUTO)gcutNext();return;}
+  time+=dt;gcutTick(dt);
   if(hitStop>0){hitStop-=dt;return;}
   shake*=Math.pow(0.86,dt*60);flash=Math.max(0,flash-dt*1.6);awakeFx=Math.max(0,awakeFx-dt);
   if(state==='over'){overT+=dt;if(overT>1.1)slow=lerp(slow,1,Math.min(1,dt*3));if(gameMode==='endless')updTower(dt);}
@@ -1649,7 +1649,7 @@ function update(dt){
   for(const t of texts){t.life-=dt;t.sy-=dt*40;}
   texts=texts.filter(t=>t.life>0);
   netB.a*=Math.pow(0.1,dt);
-  say.t=Math.max(0,say.t-dt);ticker.t=Math.max(0,ticker.t-dt);if(GCUT){GCUT.t+=dt;if(GCUT.cl!==undefined){GCUT.cl-=dt;if(GCUT.cl<=0)GCUT=null;}else if(GCUT.t-(GCUT.st||0)>=GCUT_AUTO)gcutNext();}else{teamBanner=Math.max(0,teamBanner-dt);bossBanner=Math.max(0,bossBanner-dt);}   // v3.4：カットインが終わってから帯（チーム名・BOSS登場）
+  say.t=Math.max(0,say.t-dt);ticker.t=Math.max(0,ticker.t-dt);if(GCUT){GCUT.t+=dt;if(GCUT.cl!==undefined){GCUT.cl-=dt;if(GCUT.cl<=0){GCUT=null;gcutGap=CUT_GAP;}}else if(GCUT.t-(GCUT.st||0)>=GCUT_AUTO)gcutNext();}else{teamBanner=Math.max(0,teamBanner-dt);bossBanner=Math.max(0,bossBanner-dt);}   // v3.4：カットインが終わってから帯（チーム名・BOSS登場）
 }
 function updBall(b,dt){
   b.prev={x:b.pos.x,y:b.pos.y,z:b.pos.z};b.life+=dt;
@@ -2751,8 +2751,8 @@ function devStart(i,boss){
   if(menuKind==='stage'){stageStart(i);return;}
   devMenu=false;goLandscape();start();devMode=true;
   saves=Math.round(i*5.5);   // そのチームに着く頃の想定セーブ数（難易度を合わせる）
-  startTeam(i);teamBanner=boss?0:2.6;
-  if(boss){for(const s of shooters)s.state='gone';checkTeam();}
+  GCUT=null;GCUTQ=[];startTeam(i);teamBanner=boss?0:2.6;   /* v12.0：start() のステージ1のつぶやきは捨てる */
+  if(boss){for(const s of shooters)s.state='gone';GCUT=null;GCUTQ=[];checkTeam();}   /* v12.0：ボスから始める時はチームのつぶやきを出さない */
   ggkSay(`開発者モード：${TEAMS[i].name}${boss?'のボス':''}から`,0);
 }
 function layoutDev(){
@@ -2922,8 +2922,18 @@ function backNumAfter(it){if(!it||!it.isN)return undefined;const nf=it.n;
     put(num,nf.nx,nf.ny+nf.nh*0.04,nf.nh*(num.length>2?1.05:1.3),nf.gw*1.5,0.17);
     g.restore();};}
 function limeOr(col){return String(col).toLowerCase()==='#c8f02c'?null:col;}
-function ggkCut(txt,ex,dur){GCUT={txt,ex,t:0,dur:dur||2.3};say.t=0;
+/* v12.0：カットインは重ねない・上書きしない。表示中（または閉じた直後0.6秒）に来たものは順番待ちにして、前のが閉じて少し試合が動いてから出す。
+   例外：途中ステージ／開発者モードから開始した時は、start() が出したステージ1のつぶやき（まだ表示前）を捨てて、そのステージのものだけ出す */
+let GCUTQ=[],gcutGap=0;const CUT_GAP=0.6;
+function cutBusy(){return !!GCUT||gcutGap>0||GCUTQ.length>0;}
+function ggkCut(txt,ex,dur,steps){
+  if(cutBusy()){GCUTQ.push([txt,ex,dur,steps]);return;}
+  gcutOpen(txt,ex,dur,steps);}
+function gcutOpen(txt,ex,dur,steps){GCUT={txt,ex,t:0,dur:dur||2.3};if(steps)GCUT.steps=steps;say.t=0;
   tone(260,0.22,'sawtooth',0.05,1300);tone(1600,0.12,'triangle',0.05,null,0.16);}
+function gcutTick(dt){   /* カットインが無い時：間をあけてから順番待ちの次を出す */
+  if(GCUT)return;if(gcutGap>0){gcutGap-=dt;return;}
+  if(GCUTQ.length&&state==='play'){const q=GCUTQ.shift();gcutOpen(q[0],q[1],q[2],q[3]);}}
 function wrapJP(s,maxW){const L=[];let cur='';const noHead='…」』）、。！？ー';
   for(const ch of s){if(cur&&g.measureText(cur+ch).width>maxW&&!noHead.includes(ch)){L.push(cur);cur=ch.trim();}else cur+=ch;}
   if(cur)L.push(cur);return L;}
@@ -3060,7 +3070,7 @@ function bossIntro(){
   else ggkCut(L[2],L[3]);
 }
 function ggkDialog(lines){const steps=lines.map(l=>({who:l[0],txt:l[1],ex:l[2],d:l[0]==='b'?1.25:0.95}));
-  ggkCut(steps[0].txt,steps[0].ex,steps.reduce((a,s)=>a+s.d,0)+0.3);GCUT.steps=steps;}
+  ggkCut(steps[0].txt,steps[0].ex,steps.reduce((a,s)=>a+s.d,0)+0.3,steps);}
 function gcutStep(){if(!GCUT||!GCUT.steps)return null;return GCUT.steps[Math.min(GCUT.si||0,GCUT.steps.length-1)];}
 /* v6.1：GGKのカットインは勝手に進まない。クリック／タップ／Space・Enterで次のセリフ、最後のセリフで閉じる */
 /* v10.0：カットインのセリフは2.5秒で自動で次へ（クリック／タップでもすぐ次へ）。押し忘れが多かったため（v6.1の「クリックだけで進む」から変更） */
@@ -3674,6 +3684,7 @@ function retry(){if(gameMode==='endless'){startEndless();return;}const i=team,dv
   if(GCUT&&lastSaves>=0)GCUT.txt=lastSaves<5?'さっきのは練習だ！ 今度こそ！':'リベンジの時間だ…！';}
 function stageStart(i){
   devMenu=false;goLandscape();start();
+  GCUT=null;GCUTQ=[];   /* v12.0：start() が出したステージ1のつぶやき（表示前）は捨てる */
   startTeam(i);   // セーブ数・記録は0から数える（途中からでも記録は本物）ggkSay(`${TEAMS[i].name}戦から再開だ！`,1);
 }
 function layoutStage(){
