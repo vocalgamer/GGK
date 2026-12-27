@@ -49,7 +49,7 @@ html,body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;ove
 </div>
 <script>
 'use strict';
-const VERSION='v11.6';
+const VERSION='v11.7';
 // スマホ縦向き判定（縦の間は開始させない・ゲームも音も止める）
 const PORTRAIT=window.matchMedia?window.matchMedia('(orientation:portrait) and (pointer:coarse)'):{matches:false};
 const TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
@@ -420,7 +420,7 @@ function reset(){
   mongol=false;mongolAt=12+(Math.random()*11|0);mongolSeq=null;
   ink=0;afroT=0;sootT=0;creamT=0;catT=0;noseT=0;baldT=0;motekiT=0;hearts=0;slowT=0;sneezeT=22;sneezeFx=0;peels=[];chicks=[];splats=[];fw=[];mission=null;cutin=null;postFace=null;
   heatHint=false;dog=null;momNext=false;teamT=0;GW=GW0;GWt=GW0;playT=0;bossStars=[];motekiShown=false;bossBanner=0;texts=[];
-  combo=0;comboT=0;comboPop=0;maxCombo=0;fever=0;shock=[];zoom=0;speedLn=0;crowdJump=0;confetti=[];bigShout=null;bossShot=null;dramaT=0;maxHits=0;
+  combo=0;comboT=0;comboPop=0;maxCombo=0;fever=0;shock=[];zoom=0;zoomHold=0;ghostSeen={};speedLn=0;crowdJump=0;confetti=[];bigShout=null;bossShot=null;dramaT=0;maxHits=0;
   inv=null;invT=28;invBag=[];poops=[];poopT=0;gcam=null;gcamCD=0;gcamPend=null;
 }
 // ---------- v1.3 乱入者（ゴリラ／暴れ牛の大群／謎のおっさん）。シュートはサッカーボールのまま、乱入者が試合を荒らす ----------
@@ -431,8 +431,9 @@ function startInv(){
   if(type==='gorilla'){inv={type,t:0,ph:'enter',x:side*16,z:7.5,tx:rand(-3,3),throws:0,tt:0,ko:null};comment('実況：な、なんとゴリラが乱入！ウンコを握りしめている！');ggkSay('ゴリラ!? 聞いてないぞ！',1);}
   if(type==='cows'){const dir=-side;inv={type,t:0,dir,herd:[]};for(let i=0;i<9;i++)inv.herd.push({x:-dir*(30+i*2.2+rand(0,2)),z:rand(7,22),ph:rand(0,6)});
     comment('実況：牛だ！牛の大群が暴走してきたァ！');popText('モォォォーッ!!',0,GH+1.4,KZ,'#fff',44,1.4);tone(140,0.9,'sawtooth',0.18,90);}
-  if(type==='ossan'){const hp=headPos();inv={type,t:0,ph:'enter',x:hp.x+1.0,y:hp.y-0.25,side:1,alpha:0,tt:0,used:false,lines:ghostLines(),lt:1.0,bub:null,sw:null};   /* v5.6：守護神＝背後霊のおっさん */
-    comment('実況：GGKの背後に…おっさんが浮いている！？');tone(330,1.1,'sine',0.12,200);tone(82,1.3,'triangle',0.16,66);}
+  if(type==='ossan'){const hp=headPos();inv={type,t:0,ph:'enter',x:hp.x+1.0,y:hp.y-0.25,side:1,alpha:0,tt:0,used:false,lines:[],lt:1.0,bub:null,sw:null};   /* v5.6：守護神＝背後霊のおっさん */
+    comment('実況：GGKの背後に…おっさんが浮いている！？');tone(330,1.1,'sine',0.12,200);tone(82,1.3,'triangle',0.16,66);
+    inv.cutT=0.9;}   /* v11.7：現れて0.9秒後に登場のカットイン（役目を説明）。15秒はカットインが終わってから数える */
 }
 function hitPoop(pp){
   // ウンコがキーパーの面に届いた
@@ -462,6 +463,8 @@ const GHOST_DID={
 function ghostDid(key){
   if(state!=='play'||bonus||gameMode==='endless'||!GHOST_DID[key])return;   /* v8.4：ひたすらモードは背後霊の白状なし */
   const L=GHOST_DID[key].map(l=>l.slice());
+  /* v11.7：その試合で初めての白状はカットイン（気づかれないので）。2回目からは今まで通り肩の横に出て画面下の帯で */
+  if(key!=='mongol'&&!ghostSeen[key]&&!GCUT){ghostSeen[key]=1;gcam=null;if(inv&&inv.type==='ossan'){inv.lines=[];inv.bub=null;}ggkDialog(L.map(l=>[l[0],l[1],l[0]==='o'?'tere':'shock']));return;}
   if(inv&&inv.type==='ossan'){if(inv.ph!=='leave'&&!inv.lines.length&&!inv.bub){inv.lines=L;inv.lt=0.2;}return;}   /* もう出ていれば、その場で白状 */
   if(gcamCD>0&&key!=='mongol'&&key!=='goalwalk'&&key!=='shrink'&&key!=='bigGoal'&&key!=='blackout')return;   /* 何度も出すぎないように（ポスト・タライ等は10秒に1回） */
   const hp=headPos();gcam={x:hp.x+1.0,y:hp.y-0.25,side:1,alpha:0,t:0,dur:L.reduce((a,l)=>a+l[2],0)+1.2,lines:L,lt:0.35,bub:null,sw:null,used:false};gcamCD=10;
@@ -512,6 +515,8 @@ function updInv(dt){
     if(all&&I.t>2)inv=null;
   }else if(I.type==='ossan'){   /* v5.6：背後霊のおっさん。キーパーの肩の上をふわふわ付いてくる */
     ghostFollow(I,dt);
+    if(I.cutT!==undefined){I.cutT-=dt;if(I.cutT<=0&&!GCUT&&state==='play'){I.cutT=undefined;   /* v11.7：登場・背後霊セーブのカットイン */
+      if(I.used)ggkDialog([['o','ふんっ！！（ヘディング）','head'],...pickL(OSSAN_SAVE)]);else ggkDialog(ghostLines());}}
     if(I.ph==='enter'){I.alpha=Math.min(1,I.alpha+dt*0.8);if(I.alpha>=1){I.ph='stay';I.tt=0;}}
     else if(I.ph==='stay'){I.tt+=dt;if(I.tt>(I.used?I.useT+1.8:15)){I.ph='leave';I.lv=1.3;I.lines=[];I.bub={txt:I.used?'ほな、成仏……はせえへんけど帰るわ':'ほな、帰るわ。背中、しっかりな',t:1.8};}}
     else if(I.ph==='leave'){I.lv-=dt;if(I.lv<=0){I.alpha-=dt*0.8;I.y+=dt*0.6;if(I.alpha<=0)inv=null;}}
@@ -521,7 +526,10 @@ function updInv(dt){
 // ゴールに入りそうな球を、ゴールの中のおっさんがヘディングで1回だけ防ぐ
 function ossanSave(b,cx,cy){
   if(!inv||inv.type!=='ossan'||inv.used||inv.ph==='leave')return false;
-  const I=inv;I.used=true;I.useT=I.ph==='stay'?I.tt:0;I.ph='stay';I.alpha=1;I.lines=[];I.sw={x:cx,y:cy,t:0};I.bub={txt:'ふんっ！！（ヘディング）',t:1.2};
+  const I=inv;I.used=true;I.useT=I.ph==='stay'?I.tt:0;I.ph='stay';I.alpha=1;I.lines=[];I.sw={x:cx,y:cy,t:0};I.bub=null;
+  /* v11.7：派手に。止めた所へズーム＋スロー＋光、1秒後にカットイン（「ふんっ！！」） */
+  {const p=P(cx,cy,0);zoomX=p[0];zoomY=p[1];zoom=0.4;zoomHold=0.85;}dramaT=1.0;hitStop=Math.max(hitStop,0.1);flash=Math.max(flash,1);I.cutT=1.0;
+  sparks(cx,cy,0.1,26,'190,230,255',0.07);tone(523,0.18,'triangle',0.14);tone(784,0.35,'triangle',0.12,null,0.12);
   b.state='free';b.pos={x:cx,y:cy,z:0.05};b.v={x:rand(-3,3),y:rand(4,6),z:rand(5,8)};
   popText('背後霊セーブ!!',cx,cy+0.6,0,'#bfe6ff',44,1.4);bigShout={txt:'背後霊のおっさん、守護神!!',t:1.3,col:'#bfe6ff',low:true};
   comment('実況：背後霊だァ！背後霊のおっさんが止めたァ！');ggkSay(pickL(['おっさんありがとう！誰だか知らんけど！','スタンド…いや、おっさん！ありがとう！']),2);sfx.save(20);shake=Math.max(shake,8);score+=300;return true;
@@ -577,14 +585,40 @@ function drawCow(c){const p=P(c.x,0,c.z),S=p[2],X=p[0],Y=p[1],d=inv.dir,leg=Math
   ballShade(X+d*0.72*S,Y-1.42*S,0.1*S,0.05*S,'#e8d8cc');g.fillStyle='#d8c8a0';g.beginPath();g.moveTo(X+d*0.82*S,Y-1.45*S);g.lineTo(X+d*0.78*S,Y-1.65*S);g.lineTo(X+d*0.88*S,Y-1.47*S);g.fill();}
 // おっさんはクロスバーに腰かける（キーパーを隠さない位置）
 /* v5.6：守護神＝背後霊のおっさん（初対面だけGGKと会話。2回目以降は短い掛け合い） */
+/* v11.7：登場の掛け合いはカットイン（[話す人,セリフ,表情]）。最後に必ず「15秒・1回だけゴールを守る」役目を言う */
 function ghostLines(){
   let met=false;try{met=localStorage.getItem('ggk_ghost_met')==='1';localStorage.setItem('ggk_ghost_met','1');}catch(e){}
-  if(!met)return[['o','わしは今日からお前の守護神や。……背後霊とも言う',3.0],['g','えっと、JOJOのスタンド……みたいな？',2.4],['o','そんなカッコええもんちゃう。近所のおっさんや',3.0],['g','近所のおっさんが、なんで俺の背後に…！？',2.2]];
-  return pickL([[['o','また来たで。ゴールはわしに任せい',2.6],['g','背中が重いと思ったら…！',2.2]],
-    [['o','今日もお前の背中、ええ眺めや',2.6],['g','見るならボールを見てくれ！',2.2]],
-    [['o','わしが憑いとる限り、ゴールは割らせへん。1回だけな',3.0],['g','1回だけなんだ…',2.0]],
-    [['o','スタンドちゃうで。おっさんや',2.4],['g','まだ何も言ってない！',2.0]]]);
+  const role=['o','今から15秒、ゴールはわしが守ったる。……1回だけやけどな','doya'];
+  if(!met)return[['o','わしは今日からお前の守護神や。……背後霊とも言う','smile'],['g','えっと、JOJOのスタンド……みたいな？','shock'],['o','そんなカッコええもんちゃう。近所のおっさんや','doya'],['g','近所のおっさんが、なんで俺の背後に…！？','sweat'],role];
+  return pickL([[['o','また来たで','smile'],['g','背中が重いと思ったら…！','sweat'],role],
+    [['o','今日もお前の背中、ええ眺めや','smile'],['g','見るならボールを見てくれ！','shock'],role],
+    [['o','わしが憑いとる限り、ゴールは割らせへん','doya'],['g','頼もしい…！','smug'],['o','15秒だけな。1回だけな','tere'],['g','条件多くない！？','shock']],
+    [['o','スタンドちゃうで。おっさんや','smile'],['g','まだ何も言ってない！','shock'],role]]);
 }
+/* v11.7：ボス戦の前に来て、何の役にも立たないアドバイスをして帰る */
+const OSSAN_ADVICE=[
+  [['o','ボスは強いで。気ぃつけや','doya'],['g','知ってるよ！','shock']],
+  [['o','ボールは丸いで。ほな','smile'],['g','それだけ！？','shock']],
+  [['o','わしの若い頃はな、ボールは避けるもんやった','doya'],['g','キーパーなんだよ俺は！','fire']],
+  [['o','緊張したら手のひらに「人」って書いて飲むんや。グローブの上からな','smile'],['g','書けねえよ！','sweat']],
+  [['o','勝ったら焼肉、負けたら……焼肉や','doya'],['g','どっちも焼肉！？','shock']],
+  [['o','相手の目を見るんや。……目ぇ合うたら気まずいな','tere'],['g','アドバイスしろよ！','shock']],
+  [['o','ええか、ゴールは後ろにあるで','doya'],['g','知ってる！！','fire']],
+  [['o','腹が減っては戦はできん。……わし、腹減らんけど','smile'],['g','幽霊だもんな！','sweat']],
+  [['o','深呼吸や。吸って〜……吐かんでええ','smile'],['g','死ぬわ！','shock']],
+  [['o','ボスの弱点はな……知らん','tere'],['g','なんで来たんだよ！','shock']],
+  [['o','靴ひも、ほどけてへんか？ ……わし足ないけど','smile'],['g','おっさんの足の話はいいよ！','sweat']],
+  [['o','勝負は時の運や。運が悪かったら……まあ、ええやん','doya'],['g','よくねえよ！','fire']]];
+/* v11.7：背後霊セーブの後のカットイン */
+const OSSAN_SAVE=[
+  [['o','……今のは貸しやで','doya'],['g','おっさーーん！！','shock']],
+  [['o','どや、わしのヘディング。高校ん時は補欠やった','doya'],['g','補欠かよ！ でもありがとう！','smug']],
+  [['o','頭で止めたで。……髪がないから痛いわ','tere'],['g','体張りすぎだろ！','sweat']]];
+/* v11.7：守護神のカットイン絵（ChatGPT）。無い間は今の背後霊の絵（img/etc/ghost_*）の胸から上を使う */
+const OSSAN_CUT_IMG={},OSSAN_FALLBACK={smile:0,doya:1,head:1,tere:2};
+for(const e of ['smile','doya','head','tere']){const im=new Image();im.onload=()=>{OSSAN_CUT_IMG[e]=im;};im.onerror=()=>{};im.src='img/cutin/ossan_'+e+'.png?v='+VERSION;}
+let ghostSeen={};   /* v11.7：白状の種類ごとに、その試合で初めての時だけカットイン */
+function barrierOn(){return !!(inv&&inv.type==='ossan'&&!inv.used&&inv.ph!=='leave'&&state==='play');}
 let lateUI=[];
 /* v9.0 GGKのオナラ：たまに「ぷぅ」、極たまに体が一瞬浮く「ブォッ」。球が飛んでいない時だけ。浮くのは見た目だけ（操作・当たり判定は変えない） */
 const fart={cd:30,lt:-1,big:false,puffs:[]};
@@ -646,10 +680,19 @@ function drawOssan(I){
   g.globalAlpha=I.alpha;txt(I.used?'（満足）':'守護神（背後霊）',X,hy-hr*2.4,Math.max(10,0.16*S),'#bfe6ff');g.globalAlpha=1;
   if(I.bub&&state==='play'&&!GCUT){const B=I.bub;lateUI.push(()=>drawDockLine('守護神',B.txt,'#bfe6ff','#123',"#e8f4ff",clamp(B.t/0.2,0,1)));}   /* v8.9：守護神のセリフも画面下部 */
 }
+/* v11.7：背後霊バリア。ゴールの枠が青く光り（脈打つ）、ゴールの口にうっすら霊の膜。キーパーやボールは隠さない薄さ */
+function drawBarrier(){const I=inv,a=clamp(I.alpha,0,1),pu=0.6+0.4*Math.sin(time*4),L=P(GX-GW,0,0),R=P(GX+GW,0,0),T1=P(GX-GW,GH,0),T2=P(GX+GW,GH,0);
+  g.save();g.globalAlpha=a;
+  g.fillStyle=`rgba(150,210,255,${0.08+0.05*pu})`;g.beginPath();g.moveTo(L[0],L[1]);g.lineTo(T1[0],T1[1]);g.lineTo(T2[0],T2[1]);g.lineTo(R[0],R[1]);g.closePath();g.fill();
+  g.lineJoin='round';g.lineCap='round';
+  for(const [lw,col] of [[30,`rgba(120,190,255,${0.22*pu})`],[16,`rgba(150,210,255,${0.45*pu})`],[7,`rgba(190,230,255,${0.75*pu})`],[3,'rgba(240,250,255,1)']]){g.lineWidth=lw*Math.max(0.7,L[2]/110);g.strokeStyle=col;g.beginPath();g.moveTo(L[0],L[1]);g.lineTo(T1[0],T1[1]);g.lineTo(T2[0],T2[1]);g.lineTo(R[0],R[1]);g.stroke();}
+  for(let i=0;i<6;i++){const u=((time*0.35+i/6)%1),x=GX-GW+u*GW*2,y=GH*(0.15+0.7*((i*0.37+time*0.2)%1)),q=P(x,y,0);g.fillStyle=`rgba(220,240,255,${0.5*Math.sin(u*Math.PI)})`;g.beginPath();g.arc(q[0],q[1],Math.max(1.5,0.04*q[2]),0,Math.PI*2);g.fill();}   /* 霊のつぶ */
+  g.restore();}
 function drawInvWorld(items){
   if(inv&&inv.type==='gorilla')items.push({z:inv.z,f:()=>drawGorilla(inv)});
   if(inv&&inv.type==='cows')for(const c of inv.herd)items.push({z:c.z,f:()=>drawCow(c)});
   if(inv&&inv.type==='ossan')items.push({z:KZ-0.3,f:()=>drawOssan(inv)});
+  if(barrierOn())items.push({z:-0.01,f:drawBarrier});   /* v11.7：守護神がいる間はゴールに青い結界 */
   if(gcam)items.push({z:KZ-0.3,f:()=>drawOssan(gcam)});   /* v5.8：超常現象のときのちょい出し */
   for(const pp of poops){const u=clamp(pp.t/(pp.back?0.5:pp.T),0,1),G=inv&&inv.type==='gorilla'?inv:{x:pp.x0,z:pp.z0};
     const x=pp.back?lerp(pp.tx,G.x,u):lerp(pp.x0,pp.tx,u),z=pp.back?lerp(KZ,G.z,u):lerp(pp.z0,KZ,u),y=(pp.back?lerp(pp.ty,2,u):lerp(pp.y0,pp.ty,u))+Math.sin(u*Math.PI)*1.6;
@@ -665,7 +708,7 @@ function drawPoopScreen(){if(poopT<=0)return;const a=Math.min(1,poopT/1.2);g.glo
   for(let i=0;i<3;i++){const ox=(i-1)*0.22*q[2];g.beginPath();for(let k=0;k<=10;k++){const yy=q[1]-0.3*q[2]-k*4,xx=q[0]+ox+Math.sin(time*6+k*0.8+i)*4;k?g.lineTo(xx,yy):g.moveTo(xx,yy);}g.stroke();}
   g.globalAlpha=1;}
 // ---------- v1.3 はじける要素：コンボ・フィーバー・ピンボール連鎖・インパクト・ボス必殺シュート・紙吹雪 ----------
-let combo=0,comboT=0,comboPop=0,maxCombo=0,fever=0,shock=[],zoom=0,zoomX=0,zoomY=0,speedLn=0,crowdJump=0,confetti=[],bigShout=null,bossShot=null,dramaT=0,maxHits=0;
+let combo=0,comboT=0,comboPop=0,maxCombo=0,fever=0,shock=[],zoom=0,zoomHold=0,zoomX=0,zoomY=0,speedLn=0,crowdJump=0,confetti=[],bigShout=null,bossShot=null,dramaT=0,maxHits=0;
 const SHOUTS=['ノッてきたァ!!','止まらねえ!!','GGK無双!!','神セーブ連発!!','壁どころか城!!','もはや災害!!','宇宙一のGGK!!','誰か止めてくれ（俺を）!!'];
 const BS_A=['灼熱の','怒涛の','超次元','天変地異','ちゃぶ台返し','魂の','河川敷','ド根性','百裂','暗黒'];
 const BS_B=['ドライブ','キャノン','メテオ','ハリケーン','バズーカ','スマッシュ','ドラゴン','トルネード','ギャラクシー','インパクト'];
@@ -696,7 +739,7 @@ function hajike(b,cx,cy,kmh,mode,diving,pts){
 }
 function updHajike(dt){
   if(comboT>0){comboT-=dt;if(comboT<=0){if(combo>=5)popText(`${combo}コンボ終了`,0,GH+1.0,KZ,'#9fe',24,1.0);combo=0;}}
-  comboPop=Math.max(0,comboPop-dt);zoom*=Math.pow(0.004,dt);speedLn=Math.max(0,speedLn-dt);crowdJump=Math.max(0,crowdJump-dt*0.8);dramaT=Math.max(0,dramaT-dt);
+  comboPop=Math.max(0,comboPop-dt);if(zoomHold>0)zoomHold-=dt;else zoom*=Math.pow(0.004,dt);speedLn=Math.max(0,speedLn-dt);crowdJump=Math.max(0,crowdJump-dt*0.8);dramaT=Math.max(0,dramaT-dt);
   if(fever>0){fever-=dt;if(fever<=0){fever=0;popText('フィーバー終了',0,-0.5,KZ,'#ffd23a',20,1.0);}}
   for(const s of shock)s.t+=dt;shock=shock.filter(s=>s.t<0.42);
   for(const c of confetti){c.x+=c.vx*dt+Math.sin(time*3+c.r)*30*dt;c.y+=c.vy*dt;c.r+=c.vr*dt;c.life-=dt;}confetti=confetti.filter(c=>c.life>0&&c.y<H+20);
@@ -2329,6 +2372,8 @@ function drawHUD(){
     const nr=nextRank(saves);txt('ランク：'+rankOf(saves)[1]+(nr?`（あと${nr[0]-saves}で${nr[1]}）`:''),W-20,84*sm,14*sm,'#fff','right');
     const left=shooters.filter(s=>s.state!=='ko'&&s.state!=='gone').length;
     txt(bonus?'BONUS STAGE：'+BONUS_DEF[bonus.kind].name:gameMode==='endless'?'ひたすらモード　Lv.'+eLv()+(eLv()>=10?'（MAX）':'')+(bossOut?'（BOSS）':''):'VS '+TEAMS[team].name+'　残り'+left+'人'+(bossOut?'（BOSS）':''),20,140*sm,16*sm,'#ffb36b','left');
+    if(barrierOn()){const I=inv,rem=I.ph==='stay'?Math.max(0,15-I.tt):15,y=160*sm,w=170*sm,pu=0.75+0.25*Math.sin(time*4);   /* v11.7：守護神がゴールを守っている間の表示（残り時間） */
+      g.globalAlpha=pu;txt('背後霊バリア　残り1回',20,y,15*sm,'#bfe6ff','left');g.globalAlpha=1;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(20,y+11*sm,w,8*sm);g.fillStyle='#9fd6ff';g.fillRect(20,y+11*sm,w*rem/15,8*sm);}
     // 熱血ゲージ
     if(gameMode!=='endless'){const gw=170*sm,gx=W-20-gw,gy=104*sm;g.fillStyle='rgba(0,0,0,0.5)';g.fillRect(gx,gy,gw,12*sm);
     g.fillStyle=awake>0?'#ffd700':'#ff6a3a';g.fillRect(gx,gy,gw*heat/100,12*sm);txt(awake>0?'GGKモード！':'熱血',gx-6,gy+6*sm,13*sm,awake>0?'#ffd700':'#fff','right');}
@@ -2922,27 +2967,32 @@ function drawGGKCut(){
   if(!GCUT||state!=='play')return;
   const t=GCUT.t,p=Math.min(1,t/0.2,GCUT.cl!==undefined?Math.max(0,GCUT.cl/0.25):1),ez=1-Math.pow(1-p,3);
   g.fillStyle=`rgba(0,0,0,${0.42*ez})`;g.fillRect(0,0,W,H);   /* v11.6：カットイン中は試合を止めて画面を少し暗くし、セリフを読ませる */
-  const st=gcutStep(),EX=st?st.ex:GCUT.ex,CT=st?st.txt:GCUT.txt,BOSS=!!(st&&st.who==='b');   // v3.8：ボスとの交渉は1本の帯の中でセリフが入れ替わる
-  const bh=H*(PH?0.3:0.26),sl0=H*0.035,by=H-bh-sl0-4,ph=bh*1.3,img=GCUT_IMG[EX],   /* v8.9：カットインは画面下部の帯 */pw=img?ph*img.width/img.height:ph*0.82,sl=H*0.035;
+  const st=gcutStep(),EX=st?st.ex:GCUT.ex,CT=st?st.txt:GCUT.txt,BOSS=!!(st&&st.who==='b'),OSS=!!(st&&st.who==='o');   // v3.8：ボスとの交渉は1本の帯の中でセリフが入れ替わる　v11.7：o＝守護神（背後霊のおっさん）
+  /* v11.7：守護神の絵。ChatGPTのカットイン絵が無い間は、背後霊の絵（ghost_*）の胸から上を切り出して使う */
+  let oSrc=null;if(OSS){const ci=OSSAN_CUT_IMG[EX];if(ci)oSrc={im:ci,sx:0,sy:0,sw:ci.width,sh:ci.height};else{const it=SPI('ghost',OSSAN_FALLBACK[EX]||0);if(it)oSrc={im:it.img,sx:0,sy:0,sw:it.w,sh:it.h*0.6};}}
+  const bh=H*(PH?0.3:0.26),sl0=H*0.035,by=H-bh-sl0-4,ph=bh*1.3,img=OSS?null:GCUT_IMG[EX],   /* v8.9：カットインは画面下部の帯 */pw=OSS?(oSrc?ph*oSrc.sw/oSrc.sh:ph*0.82):img?ph*img.width/img.height:ph*0.82,sl=H*0.035;
+  const LINE=OSS?'#bfe6ff':'#c8f02c';
   g.save();
   // 斜めの帯（左からすべり込む）
-  g.globalAlpha=Math.min(1,p*1.4);g.fillStyle='rgba(8,22,6,0.88)';g.beginPath();g.moveTo(0,by+sl);g.lineTo(W*ez,by);g.lineTo(W*ez,by+bh);g.lineTo(0,by+bh+sl);g.closePath();g.fill();
-  g.save();g.clip();g.strokeStyle='rgba(200,240,44,0.16)';g.lineWidth=2;for(let i=0;i<14;i++){const yy=by+((i*37.7)%bh),xx=((i*211+t*2400)%(W*1.4))-W*0.2;g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+W*0.18,yy);g.stroke();}g.restore();
-  g.strokeStyle='#c8f02c';g.lineWidth=3;g.beginPath();g.moveTo(0,by+sl);g.lineTo(W*ez,by);g.moveTo(0,by+bh+sl);g.lineTo(W*ez,by+bh);g.stroke();
+  g.globalAlpha=Math.min(1,p*1.4);g.fillStyle=OSS?'rgba(8,20,44,0.9)':'rgba(8,22,6,0.88)';g.beginPath();g.moveTo(0,by+sl);g.lineTo(W*ez,by);g.lineTo(W*ez,by+bh);g.lineTo(0,by+bh+sl);g.closePath();g.fill();
+  g.save();g.clip();g.strokeStyle=OSS?'rgba(190,230,255,0.16)':'rgba(200,240,44,0.16)';g.lineWidth=2;for(let i=0;i<14;i++){const yy=by+((i*37.7)%bh),xx=((i*211+t*2400)%(W*1.4))-W*0.2;g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+W*0.18,yy);g.stroke();}g.restore();
+  g.strokeStyle=LINE;g.lineWidth=3;g.beginPath();g.moveTo(0,by+sl);g.lineTo(W*ez,by);g.moveTo(0,by+bh+sl);g.lineTo(W*ez,by+bh);g.stroke();
   // 胸から上の絵（下端は帯の下端にそろえる）
   g.globalAlpha=1;const px=-pw+ez*(pw+W*0.03),py=by+bh+sl*0.5-ph;
   g.save();g.beginPath();g.rect(0,0,W,by+bh+sl*0.5);g.clip();
-  if(img){if(EX==='fire'){const fx=px+pw*0.5,fy=py+ph*0.36,fr=pw*0.62,f=g.createRadialGradient(fx,fy,0,fx,fy,fr);f.addColorStop(0,'rgba(255,200,40,0.85)');f.addColorStop(0.6,'rgba(255,80,0,0.45)');f.addColorStop(1,'rgba(255,40,0,0)');g.fillStyle=f;g.beginPath();g.arc(fx,fy,fr,0,Math.PI*2);g.fill();}   /* v9.4：ChatGPTの絵でも燃える顔の後ろに炎の光 */
+  if(OSS){const fx=px+pw*0.5,fy=py+ph*0.45,fr=pw*0.75,f=g.createRadialGradient(fx,fy,0,fx,fy,fr);f.addColorStop(0,'rgba(200,235,255,0.7)');f.addColorStop(1,'rgba(200,235,255,0)');g.fillStyle=f;g.beginPath();g.arc(fx,fy,fr,0,Math.PI*2);g.fill();   /* 霊の光 */
+    if(oSrc)g.drawImage(oSrc.im,oSrc.sx,oSrc.sy,oSrc.sw,oSrc.sh,px,py,pw,ph);}
+  else if(img){if(EX==='fire'){const fx=px+pw*0.5,fy=py+ph*0.36,fr=pw*0.62,f=g.createRadialGradient(fx,fy,0,fx,fy,fr);f.addColorStop(0,'rgba(255,200,40,0.85)');f.addColorStop(0.6,'rgba(255,80,0,0.45)');f.addColorStop(1,'rgba(255,40,0,0)');g.fillStyle=f;g.beginPath();g.arc(fx,fy,fr,0,Math.PI*2);g.fill();}   /* v9.4：ChatGPTの絵でも燃える顔の後ろに炎の光 */
     g.drawImage(img,px,py,pw,ph);}else drawGGKPortrait(px,py,pw,ph,EX);
   g.restore();
   // 名前とつぶやき
-  g.globalAlpha=ez;const tx=px+pw+W*0.02,maxW=W-tx-W*0.04,nm=BOSS?curBoss():ggkName(),ns=Math.max(13,bh*0.12);
-  g.font=`900 ${ns}px ${FONT}`;const nw=g.measureText(nm).width+ns;g.fillStyle=BOSS?'#c8282a':'#c8f02c';g.fillRect(tx,by+bh*0.14,nw,ns*1.5);txt(nm,tx+nw/2,by+bh*0.14+ns*0.75,ns,BOSS?'#fff':'#1b2a00','center',false);
+  g.globalAlpha=ez;const tx=px+pw+W*0.02,maxW=W-tx-W*0.04,nm=BOSS?curBoss():OSS?'守護神（背後霊のおっさん）':ggkName(),ns=Math.max(13,bh*0.12);
+  g.font=`900 ${ns}px ${FONT}`;const nw=g.measureText(nm).width+ns;g.fillStyle=BOSS?'#c8282a':LINE;g.fillRect(tx,by+bh*0.14,nw,ns*1.5);txt(nm,tx+nw/2,by+bh*0.14+ns*0.75,ns,BOSS?'#fff':OSS?'#0d2340':'#1b2a00','center',false);
   let fs=Math.max(16,Math.min(bh*0.2,W*0.045)),L;
   for(;;){g.font=`900 ${fs}px ${FONT}`;L=wrapJP('「'+CT+'」',maxW);if(L.length<=2||fs<=14)break;fs-=2;}
-  L.forEach((l,i)=>txt(l,tx,by+bh*0.14+ns*1.5+fs*0.9+i*fs*1.25,fs,BOSS?'#ffc0b0':EX==='fire'?'#ffe14d':'#fff','left'));
+  L.forEach((l,i)=>txt(l,tx,by+bh*0.14+ns*1.5+fs*0.9+i*fs*1.25,fs,BOSS?'#ffc0b0':OSS?'#e8f4ff':EX==='fire'?'#ffe14d':'#fff','left'));
   if(t>=0.35&&GCUT.cl===undefined){const last=!GCUT.steps||(GCUT.si||0)>=GCUT.steps.length-1,hs=Math.max(12,bh*0.075);g.globalAlpha=0.55+0.45*Math.abs(Math.sin(GCUT.t*4));   /* 次へ の案内（v11.6：止まっている間も点滅するようカットインの時間で） */
-    txt((TOUCH?'タップ':'クリック')+(last?'で閉じる ▼':'で次へ ▼'),W-W*0.03,by+bh-hs*0.9,hs,'#c8f02c','right');g.globalAlpha=1;}
+    txt((TOUCH?'タップ':'クリック')+(last?'で閉じる ▼':'で次へ ▼'),W-W*0.03,by+bh-hs*0.9,hs,LINE,'right');g.globalAlpha=1;}
   g.restore();
 }// ---------- v3.8 「周りだけがどんどんバカになる」パック（演出だけ。キーパーの操作・判定には一切影響しない） ----------
 // ⑦吹っ飛んだ敵のその後 ⑧ボスの交渉 ⑨無能な敵監督 ⑩どうでもいい世界記録 ⑪勝手なGGKグッズ広告 ⑫顔面損害額 ⑬⑮実況と解説の崩壊
@@ -3002,8 +3052,11 @@ function gagTeamStart(i){
 // ⑧ ボス登場：半分は交渉（断る！）、半分はGGKのつぶやき
 function bossIntro(){
   const L=GCUT_LINES[gameMode==='endless'?eBossTm:team];
-  if(earthMode()&&Math.random()<0.5)ggkDialog(NEGO_EARTH);
-  else if(Math.random()<0.5)ggkDialog(pickL(NEGOTIATIONS));
+  /* v11.7：ストーリーモードでは、ボスの前に守護神が来て何の役にも立たないアドバイスをしてから、いつもの登場 */
+  const adv=gameMode==='story'&&!bonus?pickL(OSSAN_ADVICE):[];
+  if(earthMode()&&Math.random()<0.5)ggkDialog([...adv,...NEGO_EARTH]);
+  else if(Math.random()<0.5)ggkDialog([...adv,...pickL(NEGOTIATIONS)]);
+  else if(adv.length)ggkDialog([...adv,['g',L[2],L[3]]]);
   else ggkCut(L[2],L[3]);
 }
 function ggkDialog(lines){const steps=lines.map(l=>({who:l[0],txt:l[1],ex:l[2],d:l[0]==='b'?1.25:0.95}));
